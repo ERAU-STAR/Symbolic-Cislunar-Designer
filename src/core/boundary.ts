@@ -56,10 +56,10 @@ export interface Section { src: number; tgt: number; piece: Piece }
 const BODY = new Set<number>([ID.EC, ID.MC]);
 
 /** boundary pieces separating src and tgt that are energetically accessible at C */
-export function edgePieces(src: number, tgt: number, C: number): Piece[] {
+export function edgePieces(src: number, tgt: number, C: number, only?: Shape): Piece[] {
   if (BODY.has(src) || BODY.has(tgt) || src === tgt) return [];
   const out: Piece[] = [];
-  for (const sh of SHAPES) {
+  for (const sh of only ? [only] : SHAPES) {
     const n = Math.round((sh.s1 - sh.s0) / sh.step);
     let start: number | null = null, sgn: 1 | -1 = 1;
     const flush = (end: number) => { if (start !== null && end - start > sh.step * 2) out.push({ shape: sh, s0: start, s1: end, sign: sgn }); start = null; };
@@ -78,7 +78,7 @@ export function edgePieces(src: number, tgt: number, C: number): Piece[] {
     flush(sh.s1);
   }
   // join a periodic piece that wraps through 0 / 360
-  for (const sh of SHAPES.filter((q) => q.periodic)) {
+  for (const sh of (only ? [only] : SHAPES).filter((q) => q.periodic)) {
     const ps = out.filter((p) => p.shape === sh);
     const first = ps.find((p) => p.s0 <= sh.s0 + 1e-9), last = ps.find((p) => p.s1 >= sh.s1 - 2 * sh.step);
     if (first && last && first !== last && first.sign === last.sign) {
@@ -87,6 +87,37 @@ export function edgePieces(src: number, tgt: number, C: number): Piece[] {
     }
   }
   return out;
+}
+
+/** one stretch of a joined section, with the region the states start in */
+export interface JoinPart { src: number; s0: number; s1: number }
+/** The selected piece extended along its boundary curve by the neighbouring pieces that lead into the SAME target
+ *  region from other source regions (e.g. X_T -> M_R and X_B -> M_R meet at psi1 = 0 on the lunar ellipse). The
+ *  section states depend only on the curve, the side and the point, so one map covers all parts; each part keeps
+ *  its own first symbol. */
+export function joinedSection(pc: Piece, src: number, tgt: number, C: number): { piece: Piece; parts: JoinPart[] } {
+  const sh = pc.shape, tol = 2.5 * sh.step;
+  const cands: JoinPart[] = [];
+  for (let id = 1; id <= 14; id++) {
+    if (id === tgt || BODY.has(id)) continue;
+    for (const q of edgePieces(id, tgt, C, sh)) {
+      if (q.sign !== pc.sign) continue;
+      for (const k of sh.periodic ? [-1, 0, 1] : [0]) cands.push({ src: id, s0: q.s0 + 360 * k, s1: q.s1 + 360 * k });
+    }
+  }
+  const parts: JoinPart[] = [{ src, s0: pc.s0, s1: pc.s1 }];
+  const span = () => parts[parts.length - 1].s1 - parts[0].s0;
+  const used = (c: JoinPart) => parts.some((p) => Math.abs(p.s0 - c.s0) < tol && Math.abs(p.s1 - c.s1) < tol);
+  for (let guard = 0; guard < 24; guard++) {
+    let grew = false;
+    for (const c of cands) {
+      if (used(c) || (sh.periodic && span() + (c.s1 - c.s0) > 360 + tol)) continue;
+      if (Math.abs(c.s1 - parts[0].s0) <= tol && c.src !== parts[0].src) { parts.unshift(c); grew = true; }
+      else if (Math.abs(c.s0 - parts[parts.length - 1].s1) <= tol && c.src !== parts[parts.length - 1].src) { parts.push(c); grew = true; }
+    }
+    if (!grew) break;
+  }
+  return { piece: { shape: sh, s0: parts[0].s0, s1: parts[parts.length - 1].s1, sign: pc.sign }, parts };
 }
 
 export function widest(pieces: Piece[]): Piece | null {

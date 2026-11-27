@@ -33,9 +33,10 @@ export function classWord(tokens: number[], status: number, coarse: boolean): st
 }
 
 /** number of leading user tokens realised by the trajectory (prefix match) */
-export function matchLength(tokens: number[], user: number[], coarse: boolean): number {
+export function matchLength(tokens: number[], user: number[], coarse: boolean, anySrc = false): number {
   const a = wordNames(tokens, coarse), b = wordNames(user, coarse);
-  let k = 0;
+  // anySrc (joined sections): the first symbol is the region the state starts in, whichever part of the section
+  let k = anySrc && a.length && b.length ? 1 : 0;
   while (k < a.length && k < b.length && a[k] === b[k]) k++;
   return k;
 }

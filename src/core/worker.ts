@@ -13,6 +13,7 @@ export interface JobMsg {
   tEnd: number; // tau
   user: number[]; // forward part of the user word, from the section's source region (fine ids)
   userB: number[]; // backward part, reversed, also starting with the source region ([] = none)
+  anySrc?: boolean; // joined section: the first symbol is whichever region the state starts in
   states: Float64Array; // 6*n section states (instantaneous units), or stride*n model states when t0 is set
   /** custom maps (dv map): states are model states at model time t0*tPerTau, each with its own C */
   t0?: number;
@@ -37,6 +38,7 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
   const m = ev.data;
   if (m.type === 'init') { models.clear(); models.set(m.modelId, makeDyn(m.model)); return; }
   const { id, C, tEnd, user, userB, states } = m;
+  const k0 = m.anySrc ? 1 : 0; // symbols compared from here (joined sections skip the source region)
   const n = states.length / (m.t0 !== undefined ? m.stride! : 6);
   const out: JobResult = { id, tokens: [], times: [], status: new Uint8Array(n), tEnd: new Float32Array(n), btokens: [], bstatus: new Uint8Array(n) };
   const dyn = models.get(m.modelId);
@@ -49,7 +51,7 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
   const stop = (tok: number[]) => {
     if (classEnd(tok) < 0) return false;
     const c = wordNames(tok, true);
-    let k = 0;
+    let k = Math.min(k0, c.length, userCoarse.length);
     while (k < c.length && k < userCoarse.length && c[k] === userCoarse[k]) k++;
     const diverged = k < Math.min(c.length, userCoarse.length);
     return diverged || wordNames(tok, false).length > userFine.length;
@@ -76,7 +78,7 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
       const bc = wordNames(userB, true), bf = wordNames(userB, false);
       const stopB = (tok: number[]) => {
         const c = wordNames(tok, true);
-        let q = 0;
+        let q = Math.min(k0, c.length, bc.length);
         while (q < c.length && q < bc.length && c[q] === bc[q]) q++;
         return q < Math.min(c.length, bc.length) || wordNames(tok, false).length > bf.length;
       };

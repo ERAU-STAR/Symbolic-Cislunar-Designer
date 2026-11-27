@@ -15,7 +15,7 @@ import { MissionPanel } from './MissionPanel';
 import { Splash } from './Splash';
 import { tdbToIso, type Mission, type Crossing, type MissionBurn } from '../core/mission';
 import { graphAt, NAMES, ID } from '../core/symbols';
-import { edgePieces, widest, sectionStateOn, type Window } from '../core/boundary';
+import { edgePieces, widest, sectionStateOn, joinedSection, type Window } from '../core/boundary';
 import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
@@ -73,9 +73,22 @@ export function App() {
     }
     const w = widest(pieces); setPieceIdx(w ? pieces.indexOf(w) : 0);
   }, [pieces]);
-  const piece = pieces[Math.min(pieceIdx, pieces.length - 1)] ?? null;
+  const rawPiece = pieces[Math.min(pieceIdx, pieces.length - 1)] ?? null;
+  // joined section: the piece plus its neighbours on the same boundary that lead into the same target from other regions
+  const [joined, setJoined] = useState(true);
+  const jsec = useMemo(() => (rawPiece && word.length >= 2 ? joinedSection(rawPiece, src, tgt, C) : null), [rawPiece, src, tgt, C, word.length]);
+  const joinOn = joined && !!jsec && jsec.parts.length > 1;
+  const piece = joinOn ? jsec!.piece : rawPiece;
   const userF = useMemo(() => word.slice(p - 1), [word, p]);
   const userB = useMemo(() => (p > 1 ? word.slice(0, p).reverse() : []), [word, p]);
+  // on a joined section the picked point may start in a neighbouring region: screens 3 and 4 match from that region
+  const pickSrc = useMemo(() => {
+    if (!joinOn || !pick) return src;
+    for (const q of jsec!.parts) for (const k of [0, -360, 360]) if (pick.psi1 + k >= q.s0 - 1e-6 && pick.psi1 + k <= q.s1 + 1e-6) return q.src;
+    return src;
+  }, [joinOn, jsec, pick, src]);
+  const userF3 = useMemo(() => (pickSrc === src ? userF : [pickSrc, ...userF.slice(1)]), [pickSrc, src, userF]);
+  const userB3 = useMemo(() => (pickSrc === src || !userB.length ? userB : [pickSrc, ...userB.slice(1)]), [pickSrc, src, userB]);
   const bodyEdge = word.length >= 2 && (src === ID.EC || src === ID.MC || tgt === ID.EC || tgt === ID.MC);
   const entryOk = word.length >= 2 && !badSteps.some(Boolean) && pieces.length > 0;
   const canMap = entryOk && model.valid;
@@ -162,9 +175,10 @@ export function App() {
   const ovAll = missionOverlay ? missionAll : null, ovNear = missionOverlay ? missionNear : null;
   const marks = useMemo(() => {
     if (!mission || !missionOverlay || !piece || word.length < 2) return [];
-    return mission.crossings.filter((c) => c.src === src && c.tgt === tgt && c.piece && c.piece.shape.id === piece.shape.id)
+    const srcs = new Set(joinOn ? jsec!.parts.map((q) => q.src) : [src]);
+    return mission.crossings.filter((c) => srcs.has(c.src) && c.tgt === tgt && c.piece && c.piece.shape.id === piece.shape.id && c.piece.sign === piece.sign)
       .map((c) => ({ u: c.s, v: c.psi2, cur: !!crossing && crossing.jd === c.jd, label: `${mission.name} ${tdbToIso(c.jd).replace('T', ' ')} TDB · C ${c.C.toFixed(4)} · z ${c.z.toFixed(4)}, ψ₃ ${c.psi3.toFixed(2)}°` }));
-  }, [mission, missionOverlay, piece, src, tgt, crossing, word.length]);
+  }, [mission, missionOverlay, piece, src, tgt, crossing, word.length, joinOn, jsec]);
 
   const add = (id: number) => {
     if (!allowed.has(id)) return;
@@ -193,7 +207,7 @@ export function App() {
     <div className="app">
       {splash && <Splash onStart={() => setSplash(false)} />}
       <header>
-        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.16.2 · by Seur Gi Jo</span></div>
+        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.16.3 · by Seur Gi Jo</span></div>
         <nav>
           <button className={showMission ? 'on' : ''} onClick={() => setShowMission((v) => !v)} title="load Artemis I/II or your own OEM / Horizons file">Missions{mission ? ` · ${mission.name}` : ''}</button>
           <button className={screen === 'word' ? 'on' : ''} onClick={() => setScreen('word')}>1 · Word</button>
@@ -234,7 +248,7 @@ export function App() {
 
       {screen === 'map' && canMap && (
         <main className="full">
-          <MapScreen C={C} user={userF} userB={userB} pieces={pieces} pieceIdx={pieceIdx} setPieceIdx={setPieceIdx} horizonDays={horizonDays} setHorizonDays={setHorizonDays} coarse={coarse} setCoarse={setCoarse}
+          <MapScreen join={jsec && jsec.parts.length > 1 ? { piece: jsec.piece, parts: jsec.parts, on: joined, set: (b) => { setJoined(b); setWin(null); } } : null} C={C} user={userF} userB={userB} pieces={pieces} pieceIdx={pieceIdx} setPieceIdx={setPieceIdx} horizonDays={horizonDays} setHorizonDays={setHorizonDays} coarse={coarse} setCoarse={setCoarse}
             win={win} setWin={setWin} pick={pick} onPick={(p) => { setPick(p); setScreen('traj'); }}
             modelKind={model.kind!} modelName={model.name} jd={jd} phase={phase} ov={phaseOv}
             modelControls={<ModelQuick p={perturb} set={setPerturb} epoch={epoch} setEpoch={setEpoch} ov={phaseOv} setOv={setPhaseOv} />}
@@ -244,7 +258,7 @@ export function App() {
 
       {screen === 'traj' && pick && (
         <main className="full">
-          <TrajScreen C={C} pick={pick} piece={piece!} horizonDays={horizonDays} user={userF} userB={userB} coarse={coarse} modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
+          <TrajScreen C={C} pick={pick} piece={piece!} horizonDays={horizonDays} user={userF3} userB={userB3} coarse={coarse} modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
             modelControls={<ModelQuick p={perturb} set={setPerturb} epoch={epoch} setEpoch={setEpoch} ov={phaseOv} setOv={setPhaseOv} />}
             slice={slice} setSlice={setSlice} setPick={setPick} mapView={mapView} overlay={ovNear}
             onZoomMap={(a, b) => { setWin({ p1a: pick.psi1 - a / 2, p1b: pick.psi1 + a / 2, p2a: pick.psi2 - b / 2, p2b: pick.psi2 + b / 2 }); setScreen('map'); }} />
@@ -253,7 +267,7 @@ export function App() {
 
       {screen === 'man' && pick && canMap && (
         <main className="full">
-          <ManeuverScreen C={C} pick={pick} piece={piece!} horizonDays={horizonDays} setHorizonDays={setHorizonDays} user={userF} userB={userB} coarse={coarse}
+          <ManeuverScreen C={C} pick={pick} piece={piece!} horizonDays={horizonDays} setHorizonDays={setHorizonDays} user={userF3} userB={userB3} coarse={coarse}
             modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
             modelControls={<ModelQuick p={perturb} set={setPerturb} epoch={epoch} setEpoch={setEpoch} ov={phaseOv} setOv={setPhaseOv} />}
             slice={slice} burns={burns} setBurns={setBurns} overlay={ovNear} focus={focus} />

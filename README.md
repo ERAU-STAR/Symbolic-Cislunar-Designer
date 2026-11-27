@@ -134,6 +134,15 @@ Here you see which initial conditions on the section realise the word.
 
   Only the pieces of the curve that separate the two regions and are accessible at C are used. Velocities are
   sampled pointing into the target region, with speed from C.
+- **Joined sections** (on by default): the section piece is extended along its boundary by the neighbouring
+  pieces that lead into the same region from other regions. For example X_T → M_R and X_B → M_R meet at
+  ψ₁ = 0° on the lunar ellipse, and M_T1 → M_L and M_B1 → M_L meet at y = 0 on x = x_L1. One map covers all the
+  parts:
+  - a dashed line marks where the source region changes, and each part is labelled on top (e.g. X_B → M_R);
+  - each part keeps its own first symbol, and classes are coloured by what follows it, so a family keeps one
+    colour across the line;
+  - in "Your word" mode the first symbol matches whichever part a point starts in;
+  - the checkbox under the map turns the joining off.
 - **Axes**:
   - the default map is (ψ₁ or s, ψ₂);
   - a *slice* fixes z and ψ₃ for a spatial (3D) section;

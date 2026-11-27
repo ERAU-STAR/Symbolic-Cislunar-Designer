@@ -88,6 +88,10 @@ export interface LegendOpts {
   scheme?: Scheme;
   /** class word of a point (default: the paper's class word); the dv map uses the post-burn word */
   wordOf?: (tokens: number[], status: number, coarse: boolean) => string;
+  /** joined section: the first symbol of the user word matches any source region */
+  anySrc?: boolean;
+  /** joined section: class words are coloured by what follows the source region, which is shown as this name */
+  srcAlias?: string;
 }
 export const OTHER = '__other';
 const fade = (c: [number, number, number]): [number, number, number] => [c[0] * 0.18 + 209, c[1] * 0.18 + 209, c[2] * 0.18 + 209];
@@ -112,15 +116,16 @@ export function buildLegend(results: PointResult[], counts: Map<PointResult, num
   const keyOf = (r: PointResult): string => {
     if (r.kind !== 'traj') return r.kind;
     const t = Array.from(r.tokens!);
-    if (mode === 'classes') return cached(r, `c${+coarse}d${depth}${o.wordOf ? 'w' : ''}`, () => {
-      const w = o.wordOf ? o.wordOf(t, r.status!, coarse) : classWord(t, r.status!, coarse);
+    if (mode === 'classes') return cached(r, `c${+coarse}d${depth}${o.wordOf ? 'w' : ''}${o.srcAlias ?? ''}`, () => {
+      let w = o.wordOf ? o.wordOf(t, r.status!, coarse) : classWord(t, r.status!, coarse);
+      if (o.srcAlias) { const sp = w.indexOf(' '); w = o.srcAlias + (sp >= 0 ? w.slice(sp) : ''); }
       if (!depth) return w;
       const tk = w.split(' ');
       return tk.length > depth ? tk.slice(0, depth).join(' ') + ' …' : w;
     });
-    return cached(r, 'm' + +coarse, () => {
-      const mf = matchLength(t, user, coarse);
-      const mb = bLen ? Math.max(0, matchLength(Array.from(r.btokens ?? []), userB, coarse) - 1) : 0;
+    return cached(r, 'm' + +coarse + +!!o.anySrc, () => {
+      const mf = matchLength(t, user, coarse, o.anySrc);
+      const mb = bLen ? Math.max(0, matchLength(Array.from(r.btokens ?? []), userB, coarse, o.anySrc) - 1) : 0;
       const m = mf + mb;
       if (m < userLen) return `partial:${m}`;
       const names = wordNames(t, coarse);

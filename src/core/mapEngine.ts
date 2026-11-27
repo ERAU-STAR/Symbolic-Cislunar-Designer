@@ -27,6 +27,8 @@ export interface MapParams {
   custom?: CustomMap;
   /** short-lived maps (the fine-tune mini map): no device cache */
   noCache?: boolean;
+  /** joined section: the user word's first symbol matches whichever region a state starts in */
+  anySrc?: boolean;
 }
 export interface CustomMap {
   key: string; // identifies the map in the cache
@@ -75,15 +77,15 @@ export function newState(p: MapParams): MapState {
 
 /** refinement key: fine class word + fine match length (so both class and match boundaries refine) */
 const keyMemo = new WeakMap<PointResult, string>();
-export function refineKey(r: PointResult, user: number[], userB: number[] = [], full = false): string {
+export function refineKey(r: PointResult, user: number[], userB: number[] = [], full = false, anySrc = false): string {
   let k = keyMemo.get(r);
   if (k) return k;
   if (r.kind !== 'traj') k = r.kind;
   else if (full) k = Array.from(r.tokens!).join(',') + '|' + r.status;
   else {
     const t = Array.from(r.tokens!);
-    k = classWord(t, r.status!, false) + '|' + matchLength(t, user, false);
-    if (userB.length > 1) k += '|' + matchLength(Array.from(r.btokens ?? []), userB, false);
+    k = classWord(t, r.status!, false) + '|' + matchLength(t, user, false, anySrc);
+    if (userB.length > 1) k += '|' + matchLength(Array.from(r.btokens ?? []), userB, false, anySrc);
   }
   keyMemo.set(r, k);
   return k;
@@ -157,7 +159,7 @@ function inwardAt(p: MapParams, u: number, v: number) {
 
 export function cacheKey(p: MapParams) {
   if (p.custom) return JSON.stringify([ENGINE_VERSION, 'custom', p.custom.key, p.modelKey, +p.tEnd.toFixed(4), p.custom.maxSym, p.win, p.base, p.levels]);
-  return JSON.stringify([ENGINE_VERSION, p.modelKey, +p.C.toFixed(6), +p.tEnd.toFixed(4), p.user, p.userB, p.piece.shape.id, p.piece.sign, p.sopt, p.axes, p.axes === 'zpsi3' ? p.fixed : null, p.win, p.base, p.levels]);
+  return JSON.stringify([ENGINE_VERSION, p.modelKey, +p.C.toFixed(6), +p.tEnd.toFixed(4), p.user, p.userB, p.piece.shape.id, p.piece.sign, p.sopt, p.axes, p.axes === 'zpsi3' ? p.fixed : null, p.win, p.base, p.levels, !!p.anySrc]);
 }
 interface Stored {
   level: number;
@@ -267,7 +269,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
           const i = k % n, j = (k - i) / n;
           states.set(stateAt(p, s.psi1[i], s.psi2[j])!, 6 * q);
         });
-        jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: p.user, userB: p.userB, states }).then((r) => {
+        jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: p.user, userB: p.userB, anySrc: !!p.anySrc, states }).then((r) => {
           if (cancelled) return;
           if (r.error) throw new Error(r.error);
           ks.forEach((k, q) => {
@@ -293,7 +295,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
     }
     for (let lev = s.level + 1; lev <= p.levels; lev++) {
       const sp = S / 2 ** (lev - 1), h = sp / 2, nb = (n - 1) / sp;
-      const keyAt = (i: number, j: number) => refineKey(s.res.get(s.src[at(i, j)])!, p.user, p.userB, !!p.custom);
+      const keyAt = (i: number, j: number) => refineKey(s.res.get(s.src[at(i, j)])!, p.user, p.userB, !!p.custom, !!p.anySrc);
       const flag = new Uint8Array(nb * nb);
       for (let bj = 0; bj < nb; bj++) for (let bi = 0; bi < nb; bi++) {
         const i0 = bi * sp, j0 = bj * sp;

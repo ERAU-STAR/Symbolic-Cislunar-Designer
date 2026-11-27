@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { runMap, displayIndex, workerCount, type MapState, type PointResult, type RunHandle } from '../core/mapEngine';
-import { pieceWindow, fmtS, type Window, type Piece } from '../core/boundary';
+import { pieceWindow, fmtS, type Window, type Piece, type JoinPart } from '../core/boundary';
 import { TSTAR_DAYS } from '../core/constants';
+import { NAMES } from '../core/symbols';
 import { cacheClear } from '../core/cache';
 import { buildLegend, OTHER, type Mode, type Scheme } from './palette';
 import { classWord, wordNames as names2 } from '../core/words';
@@ -60,9 +61,26 @@ interface Props {
   ov?: PhaseOverride | null;
   /** real-mission crossings of this section edge: (s or psi1, psi2) with a label; cur = the one in use */
   marks?: { u: number; v: number; label: string; cur: boolean }[];
+  /** neighbouring pieces of the same boundary that lead into the same target from other regions (null = none) */
+  join?: { piece: Piece; parts: JoinPart[]; on: boolean; set: (b: boolean) => void } | null;
 }
 
-export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [] }: Props) {
+/** canvas text with X_T-style subscripts */
+function symParts(t: string) { return t.split(/(\s+)/).map((w) => { const m = /^([A-Z])_(\w+)$/.exec(w); return m ? { b: m[1], s: m[2] } : { b: w, s: '' }; }); }
+function symWidth(g: CanvasRenderingContext2D, t: string) {
+  const f = g.font; let wd = 0;
+  for (const p of symParts(t)) { wd += g.measureText(p.b).width; if (p.s) { g.font = f.replace(/(\d+)px/, (_, n) => `${Math.round(+n * 0.72)}px`); wd += g.measureText(p.s).width; g.font = f; } }
+  return wd;
+}
+function drawSym(g: CanvasRenderingContext2D, t: string, x: number, y: number) {
+  const f = g.font; g.textAlign = 'left';
+  for (const p of symParts(t)) {
+    g.fillText(p.b, x, y); x += g.measureText(p.b).width;
+    if (p.s) { g.font = f.replace(/(\d+)px/, (_, n) => `${Math.round(+n * 0.72)}px`); g.fillText(p.s, x, y + 3); x += g.measureText(p.s).width; g.font = f; }
+  }
+}
+
+export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null }: Props) {
   const [model, setModel] = useState<{ key: string; params: ModelParams } | null>(null);
   const [modelErr, setModelErr] = useState('');
   useEffect(() => {
@@ -75,7 +93,12 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
   const dyn = useMemo(() => (model ? makeDyn(model.params) : null), [model]);
   const sopt = useMemo(() => sectionOpts(modelKind, dyn, slice), [dyn, slice, modelKind]);
   const src = user[0], tgt = user[1];
-  const piece: Piece | undefined = pieces[Math.min(pieceIdx, pieces.length - 1)];
+  // joined section: one map over this piece and its neighbours into the same target (each part keeps its first symbol)
+  const anySrc = !!join?.on;
+  // joined: classes are coloured by what follows the source region, so a family is one colour across the parts;
+  // the source is shown by its letter when the parts share it (X_T / X_B -> X), else as a dot
+  const srcAlias = anySrc ? (() => { const L = new Set(join!.parts.map((q) => NAMES[q.src][0])); return L.size === 1 ? [...L][0] : '·'; })() : undefined;
+  const piece: Piece | undefined = anySrc ? join!.piece : pieces[Math.min(pieceIdx, pieces.length - 1)];
   const auto = useMemo(() => (piece ? pieceWindow(piece) : null), [piece]);
   const [axes, setAxes] = useState<Axes>(keep.axes);
   const [vol, setVol] = useState<VolOpts>(keep.vol);
@@ -168,7 +191,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       run.current?.cancel();
       t0.current = performance.now();
       if (!piece) return;
-      const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, axes, fixed: fx,
+      const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, axes, fixed: fx,
         sopt: axes === 'zpsi3' ? { ...sopt, z: 0, psi3: 0 } : sopt, win: W, base: RES[res].base, levels: RES[res].levels, model: model.params, modelKey: model.key }, (s, m) => {
         setState(s); setMsg(m); setTick((t) => t + 1);
       });
@@ -177,7 +200,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     }, 350);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), res, model, piece?.shape.id, piece?.sign, piece?.s0, JSON.stringify(sopt), axes, JSON.stringify(axes === 'zpsi3' ? fx : null)]);
+  }, [C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), res, model, piece?.shape.id, piece?.sign, piece?.s0, piece?.s1, anySrc, JSON.stringify(sopt), axes, JSON.stringify(axes === 'zpsi3' ? fx : null)]);
   useEffect(() => { setLayerIdx(Math.floor((vol.K - 1) / 2)); }, [vol.K]);
   // 3D volume: one adaptive 2D map per layer (each cached on the device like any map)
   useEffect(() => {
@@ -193,7 +216,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       for (const k of centreOut(vol.K)) {
         if (stop) return;
         q++;
-        const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, axes: 'spsi', fixed: fx, sopt: sectionOpts(modelKind, dyn, layerSlice(k)), win: W,
+        const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, axes: 'spsi', fixed: fx, sopt: sectionOpts(modelKind, dyn, layerSlice(k)), win: W,
           base: 12, levels: vol.levels, model: model.params, modelKey: model.key }, (st, m) => {
           if (stop) return;
           arr[k] = st; setLayers(arr.slice()); setTick((t) => t + 1);
@@ -211,7 +234,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     }, 350);
     return () => { stop = true; clearTimeout(id); run.current?.cancel(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [axes, C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), model, piece?.shape.id, piece?.sign, piece?.s0, JSON.stringify(vol), slice.mapping, dyn]);
+  }, [axes, C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), model, piece?.shape.id, piece?.sign, piece?.s0, piece?.s1, anySrc, JSON.stringify(vol), slice.mapping, dyn]);
   useEffect(() => () => run.current?.cancel(), []);
 
   // legend + image
@@ -228,9 +251,9 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
         const r = st.res.get(k); if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
       }
     }
-    return buildLegend([...counts.keys()], counts, mode, coarse, user, userB, { maxClasses, depth, highlight, scheme });
+    return buildLegend([...counts.keys()], counts, mode, coarse, user, userB, { maxClasses, depth, highlight, scheme, anySrc, srcAlias });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state0, layers, axes, tick, mode, coarse, maxClasses, depth, highlight, scheme]);
+  }, [state0, layers, axes, tick, mode, coarse, maxClasses, depth, highlight, scheme, anySrc, srcAlias]);
   useEffect(() => { onMapState?.(state && legend ? { state, legend } : null); }, [state, legend, tick, onMapState]);
 
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -286,8 +309,31 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       g.strokeStyle = 'rgba(17, 24, 39, 0.6)'; g.lineWidth = Math.max(0.6, Math.min(1.2, cx * 0.35)); g.stroke(); g.lineWidth = 1;
     }
     g.strokeStyle = '#333'; g.strokeRect(M.l, M.t, pw, ph);
-    // axes
     const w = state.p.win;
+    // joined section: a line where the source region changes and the edge of each part on top
+    if (anySrc && state.p.axes === 'spsi') {
+      const per = piece?.shape.periodic ? [0, -360, 360] : [0];
+      const X = (u: number) => M.l + ((u - w.p1a) / (w.p1b - w.p1a)) * pw;
+      const ps = join!.parts;
+      for (let q = 0; q + 1 < ps.length; q++) for (const k of per) {
+        const b = (ps[q].s1 + ps[q + 1].s0) / 2 + k;
+        if (b <= w.p1a || b >= w.p1b) continue;
+        g.save(); g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.moveTo(X(b), M.t); g.lineTo(X(b), M.t + ph); g.stroke();
+        g.lineWidth = 1.5; g.strokeStyle = '#0f172a'; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(X(b), M.t); g.lineTo(X(b), M.t + ph); g.stroke(); g.restore();
+      }
+      for (const pt of ps) for (const k of per) {
+        const a = Math.max(w.p1a, pt.s0 + k), b = Math.min(w.p1b, pt.s1 + k);
+        if (b - a < 0.08 * (w.p1b - w.p1a)) continue;
+        const lab = `${NAMES[pt.src]} → ${NAMES[tgt]}`;
+        const x = (X(a) + X(b)) / 2, y = M.t + 16;
+        g.save(); g.font = '600 12px system-ui';
+        const wd = symWidth(g, lab) + 12;
+        g.fillStyle = 'rgba(255,255,255,0.88)'; g.strokeStyle = '#0f172a'; g.lineWidth = 1;
+        g.beginPath(); g.roundRect(x - wd / 2, y - 11, wd, 21, 5); g.fill(); g.stroke();
+        g.fillStyle = '#0f172a'; drawSym(g, lab, x - wd / 2 + 6, y + 4); g.restore();
+      }
+    }
+    // axes
     g.fillStyle = '#222'; g.font = '11px system-ui'; g.textAlign = 'center';
     for (let q = 0; q <= 4; q++) {
       const v = w.p1a + (q / 4) * (w.p1b - w.p1a), x = M.l + (q / 4) * pw;
@@ -518,8 +564,15 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
             ))}
           </div>
         )}
+        {join && (
+          <label className="row small join-row" title="the neighbouring pieces of the same boundary lead into the same region from other regions; a dashed line marks where the source region changes">
+            <input type="checkbox" checked={join.on} onChange={(e) => join.set(e.target.checked)} />
+            <span>joined section: also {join.parts.filter((q) => q.src !== src).map((q, i) => <span key={i}>{i ? ', ' : ''}<Sym name={NAMES[q.src]} /> → <Sym name={NAMES[tgt]} /></span>)}</span>
+          </label>
+        )}
         <div className="dim small">
           Section: <Sym name={wordNames([src], false)[0]} /> → <Sym name={wordNames([tgt], false)[0]} /> across {piece.shape.label.split(' [')[0].replace(/^\S+ on the /, 'the ').replace(/^distance from Earth along the /, 'the ')}
+          {anySrc ? ' and its neighbours (each part starts in its own region; your word matches from the second symbol on)' : ''}
           {userB.length > 1 ? ' · past symbols are checked by backward propagation over the same horizon' : ''}.
           Tap a point to open its trajectory. Coarse points first, then only where neighbours differ.
         </div>
