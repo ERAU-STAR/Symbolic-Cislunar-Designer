@@ -1,9 +1,9 @@
-// Colours for map classes (terminal-family hues, shaded by rank) and match mode.
+// Colors for map classes (terminal-family hues, shaded by rank) and match mode.
 import { classWord, matchLength, wordNames } from '../core/words';
 import type { PointResult } from '../core/mapEngine';
 
 export type Mode = 'match' | 'classes';
-/** class colouring: distinct categorical colours, hue by early branch (first symbols), or family by the last symbol */
+/** class coloring: distinct categorical colors, hue by early branch (first symbols), or family by the last symbol */
 export type Scheme = 'distinct' | 'branch' | 'ending';
 type RGB = [number, number, number];
 export const FORBIDDEN_RGB: [number, number, number] = [255, 255, 255];
@@ -29,14 +29,14 @@ function shade(c: [number, number, number], s: number): [number, number, number]
 
 const SHADES = [0, -0.4, 0.4, -0.65, 0.6, -0.2, 0.2, -0.5, 0.5, -0.3, 0.3];
 
-// Categorical colours (Tableau-20 order without its greys, then darker / brighter extras); greys are left
+// Categorical colors (Tableau-20 order without its grays, then darker / brighter extras); grays are left
 // for "Other" and the Moon-impact family, white / lavender for forbidden / outgoing.
 const DISTINCT: RGB[] = [
   [31, 119, 180], [255, 127, 14], [44, 160, 44], [214, 39, 40], [148, 103, 189], [140, 86, 75], [227, 119, 194], [188, 189, 34], [23, 190, 207],
   [174, 199, 232], [255, 187, 120], [152, 223, 138], [255, 152, 150], [197, 176, 213], [196, 156, 148], [247, 182, 210], [219, 219, 141], [158, 218, 229],
   [0, 0, 128], [128, 0, 0], [0, 100, 0], [255, 215, 0], [128, 128, 0], [255, 0, 255], [0, 128, 128], [255, 99, 71],
 ];
-/** colour number n beyond the table: golden-angle hues with alternating lightness */
+/** color number n beyond the table: golden-angle hues with alternating lightness */
 function extra(n: number): RGB {
   const h = (n * 137.508) % 360, l = [0.45, 0.65, 0.32, 0.75][n % 4], sat = 0.65;
   const f = (k: number) => { const a = (k + h / 30) % 12; return l - sat * Math.min(l, 1 - l) * Math.max(-1, Math.min(a - 3, 9 - a, 1)); };
@@ -44,7 +44,7 @@ function extra(n: number): RGB {
 }
 const nth = (n: number): RGB => (n < DISTINCT.length ? DISTINCT[n] : extra(n));
 
-// session registries: a class keeps its colour across maps, models and epochs
+// session registries: a class keeps its color across maps, models and epochs
 const REG: Record<Scheme, Map<string, RGB>> = { distinct: new Map(), branch: new Map(), ending: new Map() };
 const FAM_N = new Map<string, number>();
 const BR_HUE = new Map<string, RGB>();
@@ -83,7 +83,7 @@ export interface Legend {
   isOn: (r: PointResult) => boolean; // false when another legend entry is highlighted
 }
 export interface LegendOpts {
-  maxClasses: number; // classes with their own colour; the rest are "Other"
+  maxClasses: number; // classes with their own color; the rest are "Other"
   depth: number; // 0 = whole class word, n = group by the first n symbols
   highlight: string | null; // legend key to show alone (others faded)
   scheme?: Scheme;
@@ -91,7 +91,7 @@ export interface LegendOpts {
   wordOf?: (tokens: number[], status: number, coarse: boolean) => string;
   /** joined section: the first symbol of the user word matches any source region */
   anySrc?: boolean;
-  /** joined section: class words are coloured by what follows the source region, which is shown as this name */
+  /** joined section: class words are colored by what follows the source region, which is shown as this name */
   srcAlias?: string;
 }
 export const OTHER = '__other';
@@ -143,7 +143,7 @@ export function buildLegend(results: PointResult[], counts: Map<PointResult, num
   if (mode === 'classes') {
     const words = [...tally.entries()].filter(([k]) => k !== 'forbidden' && k !== 'outgoing').sort((a, b) => b[1] - a[1]);
     const top = words.slice(0, maxClasses), rest = words.slice(maxClasses);
-    // colours stay fixed per class word for the whole session, so maps of different
+    // colors stay fixed per class word for the whole session, so maps of different
     // models / epochs can be compared directly
     for (const [w] of top) colors.set(w, stableColor(w, scheme, bd));
     for (const [w, n] of top) entries.push({ key: w, label: w, rgb: colors.get(w)!, count: n });
@@ -151,7 +151,7 @@ export function buildLegend(results: PointResult[], counts: Map<PointResult, num
       const n = rest.reduce((s, [, c]) => s + c, 0);
       entries.push({ key: OTHER, label: `Other (${rest.length} classes)`, rgb: [60, 60, 80], count: n });
       for (const [w] of rest) { colors.set(w, [60, 60, 80]); otherSet.add(w); }
-      // "Other" opened: give each of its classes its own colour and list them
+      // "Other" opened: give each of its classes its own color and list them
       if (highlight === OTHER) for (const [w, c] of rest) {
         colors.set(w, stableColor(w, scheme, bd));
         entries.push({ key: w, label: w, rgb: colors.get(w)!, count: c, sub: true });

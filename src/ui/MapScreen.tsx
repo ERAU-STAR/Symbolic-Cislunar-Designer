@@ -6,7 +6,7 @@ import { NAMES } from '../core/symbols';
 import { cacheClear } from '../core/cache';
 import { buildLegend, OTHER, type Mode, type Scheme } from './palette';
 import { classWord, wordNames as names2 } from '../core/words';
-import { Sym, ColourBar, type Colour } from './widgets';
+import { Sym, ColorBar, type Color } from './widgets';
 import { wordNames } from '../core/words';
 import { buildModel, ovKey, type PhaseOverride } from '../core/modelSetup';
 import { makeDyn, type ModelKind, type ModelParams } from '../core/models';
@@ -26,7 +26,7 @@ const VOL0: Record<'psi3' | 'z', [number, number]> = { psi3: [-15, 15], z: [-0.0
 const keep = { axes: 'spsi' as Axes, zW: null as Window | null, lines: true,
   vol: { stack: 'psi3', a: -15, b: 15, K: 13, other: 0, levels: 2 } as VolOpts };
 /** layer order: middle first, then outwards, so the picture fills in usefully */
-const centreOut = (K: number) => Array.from({ length: K }, (_, q) => q).sort((a, b) => Math.abs(a - (K - 1) / 2) - Math.abs(b - (K - 1) / 2) || a - b);
+const centerOut = (K: number) => Array.from({ length: K }, (_, q) => q).sort((a, b) => Math.abs(a - (K - 1) / 2) - Math.abs(b - (K - 1) / 2) || a - b);
 
 const RES = {
   quick: { base: 12, levels: 3, label: 'Quick (97 × 97)' },
@@ -61,13 +61,13 @@ interface Props {
   ov?: PhaseOverride | null;
   /** real-mission crossings of this section edge: (s or psi1, psi2) with a label; cur = the one in use */
   marks?: { u: number; v: number; label: string; cur: boolean }[];
-  /** neighbouring pieces of the same boundary that lead into the same target from other regions (null = none) */
+  /** neighboring pieces of the same boundary that lead into the same target from other regions (null = none) */
   join?: { piece: Piece; parts: JoinPart[]; on: boolean; set: (b: boolean) => void } | null;
   /** Earth-return radius [km], 0 = off */
   retKm?: number;
-  /** colour setting shared with the perturbation screen */
-  colour: Colour;
-  setColour: (c: Colour) => void;
+  /** color setting shared with the perturbation screen */
+  color: Color;
+  setColor: (c: Color) => void;
 }
 
 /** canvas text with X_T-style subscripts */
@@ -85,7 +85,7 @@ function drawSym(g: CanvasRenderingContext2D, t: string, x: number, y: number) {
   }
 }
 
-export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0, colour, setColour }: Props) {
+export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0, color, setColor }: Props) {
   const [model, setModel] = useState<{ key: string; params: ModelParams } | null>(null);
   const [modelErr, setModelErr] = useState('');
   useEffect(() => {
@@ -98,9 +98,9 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
   const dyn = useMemo(() => (model ? makeDyn(model.params) : null), [model]);
   const sopt = useMemo(() => sectionOpts(modelKind, dyn, slice), [dyn, slice, modelKind]);
   const src = user[0], tgt = user[1];
-  // joined section: one map over this piece and its neighbours into the same target (each part keeps its first symbol)
+  // joined section: one map over this piece and its neighbors into the same target (each part keeps its first symbol)
   const anySrc = !!join?.on;
-  // joined: classes are coloured by what follows the source region, so a family is one colour across the parts;
+  // joined: classes are colored by what follows the source region, so a family is one color across the parts;
   // the source is shown by its letter when the parts share it (X_T / X_B -> X), else as a dot
   const srcAlias = anySrc ? (() => { const L = new Set(join!.parts.map((q) => NAMES[q.src][0])); return L.size === 1 ? [...L][0] : '·'; })() : undefined;
   const piece: Piece | undefined = anySrc ? join!.piece : pieces[Math.min(pieceIdx, pieces.length - 1)];
@@ -115,7 +115,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
   const layerSlice = (k: number): Slice => (vol.stack === 'psi3' ? { ...slice, z: vol.other, psi3: volVals[k] } : { ...slice, z: volVals[k], psi3: vol.other });
   const [zW, setZW] = useState<Window>(keep.zW ?? ZPSI0);
   const [fixed, setFixed] = useState<{ s: number; psi2: number } | null>(null);
-  // fixed point of the (z, psi3) map: the picked point, else the centre of the (psi1, psi2) window in use
+  // fixed point of the (z, psi3) map: the picked point, else the center of the (psi1, psi2) window in use
   const cw = win ?? auto;
   const fx = fixed ?? (pick ? { s: pick.psi1, psi2: pick.psi2 } : cw ? { s: +((cw.p1a + cw.p1b) / 2).toFixed(4), psi2: +((cw.p2a + cw.p2b) / 2).toFixed(4) } : { s: 0, psi2: 0 });
   const W = axes === 'zpsi3' ? zW : win ?? auto;
@@ -159,8 +159,8 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     else { [a2, b2] = fit(a2, b2, -90, 90); }
     pushW(winOf(a1, b1, a2, b2));
   };
-  const maxClasses = colour.max, depth = colour.depth;
-  const scheme: Scheme = colour.by === 'ending' ? 'ending' : 'distinct';
+  const maxClasses = color.max, depth = color.depth;
+  const scheme: Scheme = color.by === 'ending' ? 'ending' : 'distinct';
   const [lines, setLines] = useState(keep.lines);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [hover, setHover] = useState('');
@@ -178,7 +178,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     const [p1a, p1b] = fix(u0, u1), [p2a, p2b] = fix(v0, v1);
     return { p1a, p1b, p2a, p2b };
   };
-  const mode: Mode = colour.by === 'match' ? 'match' : 'classes';
+  const mode: Mode = color.by === 'match' ? 'match' : 'classes';
   const [res, setRes] = useState<ResKey>('standard');
   const [state0, setState] = useState<MapState | null>(null);
   const state = axes === 'vol' ? layers[Math.min(layerIdx, layers.length - 1)] ?? null : state0;
@@ -217,7 +217,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       run.current?.cancel();
       t0.current = performance.now();
       let q = 0;
-      for (const k of centreOut(vol.K)) {
+      for (const k of centerOut(vol.K)) {
         if (stop) return;
         q++;
         const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes: 'spsi', fixed: fx, sopt: sectionOpts(modelKind, dyn, layerSlice(k)), win: W,
@@ -297,11 +297,11 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     g.imageSmoothingEnabled = false;
     g.drawImage(off, M.l, M.t, pw, ph);
     if (lines) {
-      // thin lines wherever the displayed colour changes between neighbouring cells
+      // thin lines wherever the displayed color changes between neighboring cells
       const key = new Array<string>(n * n);
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const k = displayIndex(state, i, j), r = k >= 0 ? state.res.get(k) : undefined;
-        key[j * n + i] = r ? legend.colorOf(r).join() : ''; // by colour, so the classes inside "Other" are not outlined one by one
+        key[j * n + i] = r ? legend.colorOf(r).join() : ''; // by color, so the classes inside "Other" are not outlined one by one
       }
       const cx = pw / n, cy = ph / n;
       g.beginPath();
@@ -456,7 +456,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
           <span>{modelErr ? `Model data error: ${modelErr}` : !model ? 'loading model data…' : msg || 'starting…'}</span>
           {sts.length > 0 && <span className="dim"> · {sts.reduce((t, st) => t + st.computed, 0)} of {total} points propagated · {workerCount()} threads</span>}
         </div>
-        <ColourBar c={colour} set={setColour} coarse={coarse} setCoarse={setCoarse} />
+        <ColorBar c={color} set={setColor} coarse={coarse} setCoarse={setCoarse} />
         <div className="slice-box">
           <div className="row"><b>3D</b>
             <div className="seg">
@@ -542,7 +542,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
         </div>
         <div className="row">
           <button onClick={() => setZoomMode((z) => !z)} className={zoomMode ? 'on' : ''}>{zoomMode ? 'Drag a box on the map…' : 'Zoom box'}</button>
-          <button onClick={zoomOut} title="double the window around its centre">Zoom out ×2</button>
+          <button onClick={zoomOut} title="double the window around its center">Zoom out ×2</button>
           <button onClick={backW} disabled={!(hist[hk]?.length)} title="go back to the previous window">← Previous view</button>
           <button onClick={() => pushW(null)}>{axes === 'zpsi3' ? 'Default range' : 'Whole boundary'}</button>
           <select value={res} onChange={(e) => setRes(e.target.value as ResKey)}>
@@ -560,7 +560,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
           </div>
         )}
         {join && (
-          <label className="row small join-row" title="the neighbouring pieces of the same boundary lead into the same region from other regions; a dashed line marks where the source region changes">
+          <label className="row small join-row" title="the neighboring pieces of the same boundary lead into the same region from other regions; a dashed line marks where the source region changes">
             <input type="checkbox" checked={join.on} onChange={(e) => join.set(e.target.checked)} />
             <span>joined section: also {join.parts.filter((q) => q.src !== src).map((q, i) => <span key={i}>{i ? ', ' : ''}<Sym name={NAMES[q.src]} /> → <Sym name={NAMES[tgt]} /></span>)}</span>
           </label>
@@ -568,9 +568,9 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
         <div className="dim small">
           Section: <Sym name={wordNames([src], false)[0]} /> → <Sym name={wordNames([tgt], false)[0]} /> across {piece.shape.label.split(' [')[0].replace(/^\S+ on the /, 'the ').replace(/^distance from Earth along the /, 'the ')}
           {retKm > 0 ? ` · ⊕ = came back within ${retKm.toLocaleString('en-US')} km of the Earth (the trajectory ends there; every trajectory now runs to the horizon, so maps take longer)` : ''}
-          {anySrc ? ' and its neighbours (each part starts in its own region; your word matches from the second symbol on)' : ''}
+          {anySrc ? ' and its neighbors (each part starts in its own region; your word matches from the second symbol on)' : ''}
           {userB.length > 1 ? ' · past symbols are checked by backward propagation over the same horizon' : ''}.
-          Tap a point to open its trajectory. Coarse points first, then only where neighbours differ.
+          Tap a point to open its trajectory. Coarse points first, then only where neighbors differ.
         </div>
 
         <div className="row small">

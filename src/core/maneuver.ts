@@ -1,5 +1,5 @@
 // Impulsive maneuvers for every model. Everything goes through the model's inertial
-// snapshot (Earth-centred, epoch Earth-Moon plane, 384 400 km units), so one code path
+// snapshot (Earth-centered, epoch Earth-Moon plane, 384 400 km units), so one code path
 // serves CR3BP, ER3BP, HR4BP, QHR4BP and HFEM:
 //   inertial position I(t, x) depends on the model position x only, so an impulse
 //   dv (inertial) changes the model velocity by  A^-1 dv  with  A = dI/dx  (3 x 3).
@@ -24,9 +24,9 @@ export const COMP_LABEL: Record<DvFrame, [string, string, string]> = {
   rot: ['x', 'y', 'z'],
 };
 /** A burn is given as magnitude + direction:
- *  alpha = in-plane angle [deg] (VNB: from V towards B, i.e. 0 prograde, 90 outward, 180 retrograde;
- *          rotating: from +x towards +y), beta = out-of-plane angle [deg] (VNB: towards N = orbit normal;
- *          rotating: towards +z). */
+ *  alpha = in-plane angle [deg] (VNB: from V toward B, i.e. 0 prograde, 90 outward, 180 retrograde;
+ *          rotating: from +x toward +y), beta = out-of-plane angle [deg] (VNB: toward N = orbit normal;
+ *          rotating: toward +z). */
 export type BurnSide = 'future' | 'past';
 export interface Burn {
   id: number; tDays: number; frame: DvFrame; mag: number; alpha: number; beta: number; on: boolean; note?: string; // mag [m/s]
@@ -41,12 +41,12 @@ export const sideOf = (b: Burn): BurnSide => b.side ?? (b.tDays < 0 ? 'past' : '
 export const ALPHA_HINT: Record<DvFrame, string> = {
   'vnb-moon': '0° = prograde (V), 90° = outward (B), 180° = retrograde',
   'vnb-earth': '0° = prograde (V), 90° = outward (B), 180° = retrograde',
-  rot: 'from +x towards +y (rotating frame)',
+  rot: 'from +x toward +y (rotating frame)',
 };
 export const BETA_HINT: Record<DvFrame, string> = {
   'vnb-moon': '+ = along N (orbit normal about the Moon)',
   'vnb-earth': '+ = along N (orbit normal about the Earth)',
-  rot: '+ = towards +z',
+  rot: '+ = toward +z',
 };
 const D2R = Math.PI / 180;
 /** components [m/s] in the frame-axes order (VNB: V, N, B; rotating: x, y, z) */

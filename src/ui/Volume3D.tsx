@@ -1,5 +1,5 @@
 // 3D symbolic map: a stack of adaptive 2D maps (one per layer of psi3 or z) shown as
-// a voxel volume. "Boundaries" draws only voxels whose class differs from a neighbour
+// a voxel volume. "Boundaries" draws only voxels whose class differs from a neighbor
 // (the 3D class boundaries); "Cloud" draws every voxel as a point. A highlighted legend
 // entry is drawn solid with the rest as a faint cloud. The selected layer is shown as a
 // textured plane. Clicking a voxel marks it (and selects its layer).
@@ -279,7 +279,7 @@ export function Volume3D({ layers, vals, win, legend, tick, layer, setLayer, lab
       </div>
       <div className="three-note small dim">
         {done < K ? `${done} of ${K} layers computed · ` : ''}
-        Box: {labels.u} (right) × {labels.v} (back) × {labels.w} (up). Boundaries = voxels whose class differs from a neighbour; click a legend entry to see that class as a solid. Click a voxel or the layer plane to mark a point. {info}
+        Box: {labels.u} (right) × {labels.v} (back) × {labels.w} (up). Boundaries = voxels whose class differs from a neighbor; click a legend entry to see that class as a solid. Click a voxel or the layer plane to mark a point. {info}
       </div>
     </div>
   );

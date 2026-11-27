@@ -1,5 +1,5 @@
 // Adaptive symbolic map on a dyadic grid: coarse lattice first, then only the
-// blocks whose corners disagree (plus their neighbours) are subdivided.
+// blocks whose corners disagree (plus their neighbors) are subdivided.
 import { sectionStateOn, intoTarget, type Window, type Piece, type SectionOpts } from './boundary';
 import { classWord, matchLength } from './words';
 import type { JobMsg, JobResult, InitMsg } from './worker';
@@ -205,7 +205,7 @@ function unpack(s: MapState, d: Stored) {
 export interface RunHandle { cancel(): void; promise: Promise<MapState> }
 
 export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => void): RunHandle {
-  let cancelled = false;
+  let canceled = false;
   const s = newState(p);
   const key = cacheKey(p);
   const promise = (async () => {
@@ -234,7 +234,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
         const states = new Float64Array(st * ks.length), Cs = new Float64Array(ks.length);
         gs.forEach((g, q) => { states.set(g.y, st * q); Cs[q] = g.C; });
         jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: [], userB: [], retKm: p.retKm ?? 0, states, t0: cu.t0, stride: st, maxSym: cu.maxSym, Cs }).then((r) => {
-          if (cancelled) return;
+          if (canceled) return;
           if (r.error) throw new Error(r.error);
           ks.forEach((k, q) => {
             const post = r.tokens[q], tok: number[] = [...cu.prefix];
@@ -272,7 +272,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
           states.set(stateAt(p, s.psi1[i], s.psi2[j])!, 6 * q);
         });
         jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: p.user, userB: p.userB, anySrc: !!p.anySrc, retKm: p.retKm ?? 0, states }).then((r) => {
-          if (cancelled) return;
+          if (canceled) return;
           if (r.error) throw new Error(r.error);
           ks.forEach((k, q) => {
             s.res.set(k, { kind: 'traj', tokens: r.tokens[q], times: r.times[q], status: r.status[q], tEnd: r.tEnd[q], btokens: r.btokens[q], bstatus: r.bstatus[q] });
@@ -290,7 +290,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
       const pts: number[] = [];
       for (let j = 0; j < n; j += S) for (let i = 0; i < n; i += S) pts.push(at(i, j));
       await compute(pts);
-      if (cancelled) return s;
+      if (canceled) return s;
       s.level = 0;
       onUpdate(s, 'coarse grid done');
       if (!p.noCache) await cachePut(key, pack(s));
@@ -325,7 +325,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
       }
       onUpdate(s, `level ${lev}/${p.levels}: ${pts.size} new points`);
       await compute([...pts]);
-      if (cancelled) return s;
+      if (canceled) return s;
       s.level = lev;
       onUpdate(s, lev === p.levels ? 'done' : `level ${lev}/${p.levels} done`);
       if (!p.noCache) await cachePut(key, pack(s));
@@ -334,7 +334,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
     onUpdate(s, `done: ${s.computed} trajectories for ${n * n} grid points`);
     return s;
   })();
-  return { cancel: () => { cancelled = true; getPool().cancelQueued(); }, promise };
+  return { cancel: () => { canceled = true; getPool().cancelQueued(); }, promise };
 }
 
 /** grid point -> displayed point index for the current level (nearest lattice point) */

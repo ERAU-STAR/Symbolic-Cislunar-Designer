@@ -84,7 +84,7 @@ export function zvsGeometry(C: number, ext = 1.6, N = 241, zcap = 0.55): THREE.B
 
 const symColor = (x: number, y: number, C: number): [number, number, number] => COLORS[classify(x, y, C)] ?? [0.1, 0.1, 0.1];
 function darker(c: [number, number, number]): [number, number, number] {
-  // light symbol colours (X_T, E_T, ...) need some depth on a light background
+  // light symbol colors (X_T, E_T, ...) need some depth on a light background
   const l = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
   return l > 0.7 ? (c.map((v) => v * 0.78) as [number, number, number]) : c;
 }
@@ -207,7 +207,7 @@ export function Traj3D({ P, I, start, upto, C, piece, zSec, breaks = [] }: Props
     r.render();
   }, [frame, showBnd, zvs, piece, zSec]);
 
-  // per-point symbol colours (from the rotating frame, also used in the inertial view)
+  // per-point symbol colors (from the rotating frame, also used in the inertial view)
   const cols = useMemo(() => P.map((p) => darker(symColor(p[0], p[1], C))), [P, C]);
 
   // ---- trajectory + Moon path (rebuilt when the scrubber moves; a few thousand points)
@@ -280,8 +280,8 @@ export function Traj3D({ P, I, start, upto, C, piece, zSec, breaks = [] }: Props
       </div>
       <div className="three-note small dim">
         {frame === 'rot'
-          ? `Rotating frame (pulsating units). Colour = symbol region; grey dashed = past; green = section. Surface: 2U = ${C.toFixed(4)} (CR3BP reference, capped at |z| = 0.55). Drag to rotate, scroll / pinch to zoom, right-drag to pan.`
-          : 'Inertial, Earth-centred, epoch Earth–Moon plane (Moon on +x at the start). Dashed = Moon path; orange arrow = Sun direction.'}
+          ? `Rotating frame (pulsating units). Color = symbol region; gray dashed = past; green = section. Surface: 2U = ${C.toFixed(4)} (CR3BP reference, capped at |z| = 0.55). Drag to rotate, scroll / pinch to zoom, right-drag to pan.`
+          : 'Inertial, Earth-centered, epoch Earth–Moon plane (Moon on +x at the start). Dashed = Moon path; orange arrow = Sun direction.'}
       </div>
     </div>
   );

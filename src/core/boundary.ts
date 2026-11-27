@@ -1,5 +1,5 @@
 // Section on any graph edge: every reciprocal edge <S_i, S_j> is a piece of one of
-// the partition's boundary curves. A boundary is parametrised by s (angle in deg or
+// the partition's boundary curves. A boundary is parametrized by s (angle in deg or
 // a coordinate) with a unit normal; a section state sits on the source side
 // (1e-9 off the curve) with speed from C and velocity angle psi2 (rotating frame,
 // deg from +x), and only velocities pointing into the target region are sampled.
@@ -91,7 +91,7 @@ export function edgePieces(src: number, tgt: number, C: number, only?: Shape): P
 
 /** one stretch of a joined section, with the region the states start in */
 export interface JoinPart { src: number; s0: number; s1: number }
-/** The selected piece extended along its boundary curve by the neighbouring pieces that lead into the SAME target
+/** The selected piece extended along its boundary curve by the neighboring pieces that lead into the SAME target
  *  region from other source regions (e.g. X_T -> M_R and X_B -> M_R meet at psi1 = 0 on the lunar ellipse). The
  *  section states depend only on the curve, the side and the point, so one map covers all parts; each part keeps
  *  its own first symbol. */

@@ -1,4 +1,4 @@
-// Fine alphabet, colours, graph layout and the nested graph family G(1)..G(9).
+// Fine alphabet, colors, graph layout and the nested graph family G(1)..G(9).
 // Region ids follow classify_region in cr3bp_symbolic_word / make_true_symbolic_examples_v9.
 
 export const ID = {
@@ -21,7 +21,7 @@ export const isLunar = (id: number) => id >= 8 && id <= 14;
 export const isEarthSide = (id: number) => id >= 4 && id <= 7;
 export const isExterior = (id: number) => id >= 1 && id <= 3;
 
-// Region colours (make_true_symbolic_examples_v9 symbolic_region_colormap)
+// Region colors (make_true_symbolic_examples_v9 symbolic_region_colormap)
 export const COLORS: Record<number, [number, number, number]> = {
   1: [0.96, 0.88, 0.3], 2: [1.0, 0.95, 0.65], 3: [0.88, 0.72, 0.05],
   4: [1.0, 0.78, 0.78], 5: [0.35, 0.0, 0.0], 6: [0.95, 0.6, 0.6], 7: [0.85, 0.2, 0.2],

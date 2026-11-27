@@ -1,8 +1,8 @@
 // Stage 2 of the maneuver design: symbolic map of the dv space for a burn at one time.
 // Grid over (alpha, |dv|) at fixed beta, or (alpha, beta) at fixed |dv|. The burns made before this one are
 // applied (sequential design). A burn that changes the future: every point is propagated forward from the burn and
-// coloured by the word after it. A burn that changes the past: the trajectory after the burn is kept and every
-// point is propagated backward, coloured by the word before the burn (read backward in time).
+// colored by the word after it. A burn that changes the past: the trajectory after the burn is kept and every
+// point is propagated backward, colored by the word before the burn (read backward in time).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { runMap, displayIndex, workerCount, type MapState, type PointResult, type RunHandle } from '../core/mapEngine';
 import type { Piece, Window } from '../core/boundary';
@@ -182,7 +182,7 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
   return (
     <div className="dvmap">
       <div className="row small dvmap-title"><b>Δv map · burn at {tq.toFixed(3)} d</b>
-        <span className="dim">{backward ? 'colour = word before the burn (read backward)' : 'colour = word after the burn'}</span></div>
+        <span className="dim">{backward ? 'color = word before the burn (read backward)' : 'color = word after the burn'}</span></div>
       <div className="dvmap-main" ref={box}>
         <canvas ref={cv} style={{ width: side, height: side, touchAction: 'none', cursor: 'crosshair' }}
           onPointerDown={(e) => { const q = at(e); if (!q.inside) return; (e.target as Element).setPointerCapture(e.pointerId); down.current = true; setFrom(q); }}

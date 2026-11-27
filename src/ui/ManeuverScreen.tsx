@@ -295,7 +295,7 @@ export function ManeuverScreen({ C, pick, piece, horizonDays, setHorizonDays, us
         {burns.length === 0 && <div className="dim small">Move the time slider: the Δv map shows what a burn at that time would do. Click the map (or "+ New Δv") to place a burn, choose whether it changes the future or the past, set |Δv|, α and β, then press Done. Burns are applied in the order they are made; click a burn to see its map again.</div>}
         <div className="man-sum">
           <div>Total Δv <b>{plan.totalDv.toFixed(3)} m/s</b> in {plan.burns.filter((r) => r.reached).length} burn(s) · {tStartD.toFixed(2)} … {tEndD.toFixed(2)} d ({stop(plan.status)})</div>
-          <div>{m >= userLen ? <span className="ok">Realises your word ({userLen} symbols from the section)</span> : <span className="warn">Your word: {m} of {userLen} symbols from the section</span>}
+          <div>{m >= userLen ? <span className="ok">Realizes your word ({userLen} symbols from the section)</span> : <span className="warn">Your word: {m} of {userLen} symbols from the section</span>}
             {anyOn && <span className="dim"> · {sameWord ? 'same word as without burns' : 'changed symbols are outlined in red'}</span>}</div>
         </div>
         <div className="timeline">

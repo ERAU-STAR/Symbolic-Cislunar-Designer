@@ -62,7 +62,7 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
 
   return (
     <div className="mission-pop">
-      <div className="row"><b>Real missions</b><span className="dim small">built-in: Artemis I/II · any other mission: load a CCSDS OEM or JPL Horizons vector table (Earth- or Moon-centred, km and km/s)</span>
+      <div className="row"><b>Real missions</b><span className="dim small">built-in: Artemis I/II · any other mission: load a CCSDS OEM or JPL Horizons vector table (Earth- or Moon-centered, km and km/s)</span>
         <button className="link" style={{ marginLeft: 'auto' }} onClick={onClose}>close ✕</button></div>
       <div className="row">
         {BUILTIN.map((b) => <button key={b.id} disabled={!!busy} onClick={() => loadBuiltin(b)} title={b.note}>{b.name}</button>)}
@@ -77,7 +77,7 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
       {mission && (
         <>
           <div className="mission-sum small">
-            <b>{mission.name}</b> · {mission.source}, {mission.frame}, centre {mission.center} · {mission.jd.length} states · {tdbToIso(mission.jd[0], false)} … {tdbToIso(mission.jd[mission.jd.length - 1], false)} TDB
+            <b>{mission.name}</b> · {mission.source}, {mission.frame}, center {mission.center} · {mission.jd.length} states · {tdbToIso(mission.jd[0], false)} … {tdbToIso(mission.jd[mission.jd.length - 1], false)} TDB
             · C from {Math.min(...mission.C).toFixed(3)} to {Math.max(...mission.C).toFixed(3)}
             <label className="switch" style={{ marginLeft: 8 }}><input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} /> draw it on the screens</label>
           </div>

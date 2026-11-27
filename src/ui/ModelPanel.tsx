@@ -20,11 +20,11 @@ const deg = (r: number) => ((r * 180) / Math.PI).toFixed(1) + '°';
 export function phaseText(kind: ModelKind | null, E: EpochInfo | null): string {
   if (!E || !kind) return '';
   switch (kind) {
-    case 'er3bp': return `f0 = ${deg(E.f0)}`;
-    case 'hr4bp': return `theta2 = ${deg(E.hrPhase * 2 * Math.PI)}`;
-    case 'qhr4bp_ecc': return `theta1 = ${deg(E.ecc[0])}, theta2 = ${deg(E.ecc[1])}`;
-    case 'qhr4bp_inc': return `theta3 = ${deg(E.inc[0])}, theta2 = ${deg(E.inc[1])}`;
-    case 'hfem': return `f0 = ${deg(E.f0)}, theta1 = ${deg(E.ecc[0])}, theta2 = ${deg(E.ecc[1])}, theta3 = ${deg(E.inc[0])}`;
+    case 'er3bp': return `f₀ = ${deg(E.f0)}`;
+    case 'hr4bp': return `θ₂ = ${deg(E.hrPhase * 2 * Math.PI)}`;
+    case 'qhr4bp_ecc': return `θ₁ = ${deg(E.ecc[0])}, θ₂ = ${deg(E.ecc[1])}`;
+    case 'qhr4bp_inc': return `θ₃ = ${deg(E.inc[0])}, θ₂ = ${deg(E.inc[1])}`;
+    case 'hfem': return `f₀ = ${deg(E.f0)}, θ₁ = ${deg(E.ecc[0])}, θ₂ = ${deg(E.ecc[1])}, θ₃ = ${deg(E.inc[0])}`;
     default: return '';
   }
 }
@@ -68,7 +68,7 @@ export function ModelPanel({ p, set, epoch, setEpoch }: {
         </label>
       )}
       {any && m.valid && <div className="mp-phase">{phaseText(m.kind, E) || 'loading phases…'}</div>}
-      {any && <div className="mp-note">With perturbations C is not conserved. C is set at the section in each model's own Earth-Moon frame (same position and angular-rate-normalised velocity); the regions and the graph show the CR3BP reference.</div>}
+      {any && <div className="mp-note">With perturbations C is not conserved. C is set at the section in each model's own Earth-Moon frame (same position and angular-rate-normalized velocity); the regions and the graph show the CR3BP reference.</div>}
     </div>
   );
 }

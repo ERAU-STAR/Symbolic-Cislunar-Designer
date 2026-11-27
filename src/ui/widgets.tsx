@@ -82,20 +82,20 @@ export function ReturnSel({ km, setKm }: { km: number; setKm: (v: number) => voi
   );
 }
 
-/** One colour setting shared by the symbolic map and the perturbation screen. */
-export type ColourBy = 'match' | 'distinct' | 'ending';
-export interface Colour { by: ColourBy; max: number; depth: number }
-export const COLOUR0: Colour = { by: 'match', max: 15, depth: 0 };
-export function ColourBar({ c, set, coarse, setCoarse }: { c: Colour; set: (c: Colour) => void; coarse: boolean; setCoarse: (b: boolean) => void }) {
+/** One color setting shared by the symbolic map and the perturbation screen. */
+export type ColorBy = 'match' | 'distinct' | 'ending';
+export interface Color { by: ColorBy; max: number; depth: number }
+export const COLOR0: Color = { by: 'match', max: 15, depth: 0 };
+export function ColorBar({ c, set, coarse, setCoarse }: { c: Color; set: (c: Color) => void; coarse: boolean; setCoarse: (b: boolean) => void }) {
   const cls = c.by !== 'match';
   return (
-    <div className="colour-bar">
+    <div className="color-bar">
       <div className="row small">
-        <span>Colour by</span>
+        <span>Color by</span>
         <div className="seg">
-          <button className={c.by === 'match' ? 'on' : ''} onClick={() => set({ ...c, by: 'match' })} title="how many symbols of your word each point realises">your word</button>
-          <button className={c.by === 'distinct' ? 'on' : ''} onClick={() => set({ ...c, by: 'distinct' })} title="every class its own, most different colour">class</button>
-          <button className={c.by === 'ending' ? 'on' : ''} onClick={() => set({ ...c, by: 'ending' })} title="class, coloured by where it ends: E red, E_C* dark red, M grey / blue, X yellow, ⊕ green">class by ending</button>
+          <button className={c.by === 'match' ? 'on' : ''} onClick={() => set({ ...c, by: 'match' })} title="how many symbols of your word each point realizes">your word</button>
+          <button className={c.by === 'distinct' ? 'on' : ''} onClick={() => set({ ...c, by: 'distinct' })} title="every class its own, most different color">class</button>
+          <button className={c.by === 'ending' ? 'on' : ''} onClick={() => set({ ...c, by: 'ending' })} title="class, colored by where it ends: E red, E_C* dark red, M gray / blue, X yellow, ⊕ green">class by ending</button>
         </div>
         <div className="seg" title="lunar alphabet: fine (M_T1, M_B1, …) or the paper's coarse M_1 / M_2">
           <button className={!coarse ? 'on' : ''} onClick={() => setCoarse(false)}>M<sub>T1</sub>/M<sub>B1</sub></button>
@@ -104,7 +104,7 @@ export function ColourBar({ c, set, coarse, setCoarse }: { c: Colour; set: (c: C
       </div>
       {cls && (
         <div className="row small legend-opts">
-          <label>colours for
+          <label>colors for
             <select value={c.max} onChange={(e) => set({ ...c, max: +e.target.value })}>
               {[10, 15, 30, 60, 1000].map((v) => <option key={v} value={v}>{v === 1000 ? 'all' : v} classes</option>)}
             </select>

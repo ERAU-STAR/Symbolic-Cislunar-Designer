@@ -6,7 +6,7 @@ export type Mapping = 'rate' | 'energy' | 'numbers';
 export interface Slice { mapping: Mapping; z: number; psi3: number }
 
 export const MAPPING_LABEL: Record<Mapping, string> = {
-  rate: 'Same position, angular-rate-normalised velocity (default)',
+  rate: 'Same position, angular-rate-normalized velocity (default)',
   energy: "Model's own Jacobi-like value at the epoch: speed² = (p/l₀)·2U − C",
   numbers: 'Same pulsating numbers as CR3BP (no rate scaling)',
 };

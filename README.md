@@ -30,7 +30,7 @@ The framework works like this:
 The app turns this into a design workflow:
 
 1. choose the word you want;
-2. map where on the section it is realised;
+2. map where on the section it is realized;
 3. open, inspect and fine-tune a trajectory;
 4. modify it with impulsive maneuvers, and see how each Δv changes the word.
 
@@ -82,7 +82,7 @@ Everything is in the Earth–Moon rotating frame (CR3BP units: 1 = Earth–Moon 
 The sub-regions are split as follows:
 - **Lunar**: M_L is left of x_L1 and M_R is right of x_L2. Between L1 and L2 the ellipse is split at the Moon's
   x into the upper pair (M_T1, M_T2) and the lower pair (M_B1, M_B2).
-- **Earth**: E_R is a wedge from the Earth towards the Moon. E_T is the rest of the upper half and E_B the rest
+- **Earth**: E_R is a wedge from the Earth toward the Moon. E_T is the rest of the upper half and E_B the rest
   of the lower half.
 - **Exterior**: X_L is behind the Earth. X_T is the rest of the upper half and X_B the rest of the lower half.
 
@@ -120,7 +120,7 @@ Here you choose the energy and the word.
   Symbols after "now" are matched forward in time, and symbols before it are matched by backward propagation.
 
 ### 2 · Symbolic map
-Here you see which initial conditions on the section realise the word.
+Here you see which initial conditions on the section realize the word.
 - **Section**: any non-impact edge of the graph can be the section. Each edge belongs to one of these boundary
   curves:
 
@@ -134,28 +134,28 @@ Here you see which initial conditions on the section realise the word.
 
   Only the pieces of the curve that separate the two regions and are accessible at C are used. Velocities are
   sampled pointing into the target region, with speed from C.
-- **Joined sections** (on by default): the section piece is extended along its boundary by the neighbouring
+- **Joined sections** (on by default): the section piece is extended along its boundary by the neighboring
   pieces that lead into the same region from other regions. For example X_T → M_R and X_B → M_R meet at
   ψ₁ = 0° on the lunar ellipse, and M_T1 → M_L and M_B1 → M_L meet at y = 0 on x = x_L1. One map covers all the
   parts:
-  - a dashed line marks where the source region changes, and each part is labelled on top (e.g. X_B → M_R);
-  - each part keeps its own first symbol, and classes are coloured by what follows it, so a family keeps one
-    colour across the line;
+  - a dashed line marks where the source region changes, and each part is labeled on top (e.g. X_B → M_R);
+  - each part keeps its own first symbol, and classes are colored by what follows it, so a family keeps one
+    color across the line;
   - in "Your word" mode the first symbol matches whichever part a point starts in;
   - the checkbox under the map turns the joining off.
 - **Axes**:
   - the default map is (ψ₁ or s, ψ₂);
   - a *slice* fixes z and ψ₃ for a spatial (3D) section;
   - the (z, ψ₃) map fixes the section point and varies height and out-of-plane angle.
-- **Colour by** (one setting, shared with screen 3):
-  - **your word**: the number of symbols of your word that the trajectory realises, before and after the
+- **Color by** (one setting, shared with screen 3):
+  - **your word**: the number of symbols of your word that the trajectory realizes, before and after the
     section;
-  - **class**: the class of word that each point produces, each class its own, most different colour;
-  - **class by ending**: the same classes, coloured by where they end (E red, E_C* dark red, M grey or blue,
+  - **class**: the class of word that each point produces, each class its own, most different color;
+  - **class by ending**: the same classes, colored by where they end (E red, E_C* dark red, M gray or blue,
     X yellow, ⊕ green);
-  - for the class colours: how many classes get their own colour, and whether to group them by the first n
+  - for the class colors: how many classes get their own color, and whether to group them by the first n
     symbols; the lunar alphabet (fine M_T1 / M_B1 or the paper's M_1 / M_2) sits next to it.
-  - A class keeps its colour for the whole session, so maps from different models or epochs compare
+  - A class keeps its color for the whole session, so maps from different models or epochs compare
     directly. Thin class-boundary lines can be shown.
 - **Adaptive refinement**:
   - The map is computed on a coarse grid first.
@@ -170,7 +170,7 @@ Here you see which initial conditions on the section realise the word.
   - the map keeps its place when you switch modes.
 - **3D volume**:
   - a stack of maps, one per layer of ψ₃ (or z): 7, 13 or 25 layers at 49² or 97² points each;
-  - shown as voxels, either as *boundaries* (voxels whose class differs from a neighbour) or as a *cloud*;
+  - shown as voxels, either as *boundaries* (voxels whose class differs from a neighbor) or as a *cloud*;
   - the selected layer is drawn as a plane and as the 2D map below;
   - click a voxel to open its trajectory.
 - **Missions**: when a mission is loaded, its crossings of the current section edge are drawn as purple
@@ -178,43 +178,49 @@ Here you see which initial conditions on the section realise the word.
 - Click any point on the map to open its trajectory on screen 4.
 
 ### 3 · Perturbations
-Here you see how the symbolic map of screen 2 changes with the dynamical model, the epoch, the out-of-plane
-angle ψ₃ or the height z.
-- **Compare**: choose one axis.
+Here you see how the symbolic map of screen 2 changes with the dynamical model, the epoch, a phase angle, the
+out-of-plane angle ψ₃ or the height z.
+- **Compare**: choose one axis. Eight panels by default (two rows of four); edit the list to add or remove.
   - **models**: any of the six models at the current epoch.
-  - **epochs**: one model at offsets in days from the epoch (default −14 … +14 d).
+  - **epochs**: one model at offsets in days from the epoch (default 0 … 24.5 d in 3.5 d steps, about one lunar
+    month).
+  - **phases**: one phase angle of a model set by hand, the other angles at the epoch's values: f₀ (ER3BP), θ₂
+    (HR4BP), θ₁ or θ₂ (QHR4BP eccentricity), θ₃ or θ₂ (QHR4BP inclination); default 0° … 315° in 45° steps.
   - **ψ₃** or **z**: one model at the listed values.
 - **Panels**: the same section, C, word, window, horizon and Earth-return radius as screen 2, at 97 × 97 or
-  193 × 193. They are computed one after the other and kept in the device cache. A class has the same colour in
+  193 × 193. They are computed one after the other and kept in the device cache. A class has the same color in
   every panel.
 - **Reference and differences**: the reference panel (CR3BP, or the value 0, or any panel you choose) is
-  outlined. "difference" colours each cell red where its class differs from the reference, grey where it is the
+  outlined. "difference" colors each cell red where its class differs from the reference, gray where it is the
   same.
 - **Numbers**:
   - a bar chart of the share of the accessible section that keeps the reference class;
   - a table of the area of the reference panel's main classes in every panel.
-- **Colours**: the same "Colour by" setting as screen 2 (your word, class, class by ending).
+- **Colors**: the same "Color by" setting as screen 2 (your word, class, class by ending).
 - **Phases**: each panel shows its model's phase angles at its epoch (f₀, θ₁, θ₂, θ₃), so an epoch comparison
   shows how the geometry moves.
 - **Point inspector**: click any panel. It lists the word of that point in every panel and draws the
-  trajectories of all panels together in the rotating frame, each in its own colour, with how each one ends.
+  trajectories of all panels together in the rotating frame, each in its own color, with how each one ends.
   - **✓ Apply this point** makes it the point of the symbolic map, the trajectory and the maneuver screens.
   - **Apply with \<panel\>** also switches the model, the epoch and z / ψ₃ to that panel's.
 - **Export**: the panels with their titles and legend as a PNG, and the numbers as a CSV.
 
-Example (Fig. 12 window, C = 3.1666, 97 × 97): share of the section with the same class as the CR3BP —
-HR4BP 75 %, QHR4BP-i 73 %, ER3BP 37 %, QHR4BP-e 38 %, HFEM 38 %. The lunar eccentricity dominates and the Sun
-is a smaller correction.
+Examples (Fig. 12 window, C = 3.1666, 97 × 97):
+- share of the section with the same class as the CR3BP: HR4BP 75 %, QHR4BP-i 73 %, ER3BP 37 %, QHR4BP-e 38 %,
+  HFEM 38 %. The lunar eccentricity dominates and the Sun is a smaller correction.
+- QHR4BP-e with θ₁ from 0° to 315° (θ₂ = 31.8°): the share that keeps the θ₁ = 0° class falls from 94 % (315°)
+  and 85 % (45°) to 52 % at 180°, so θ₁ (the phase along the eccentric lunar orbit) moves the families
+  strongly.
 
 ### 4 · Trajectory
 Here you look at the trajectory and adjust it.
 - **Views**:
   - **Rotating**: the trajectory over the partition.
   - **Side (x–z)**: the out-of-plane motion.
-  - **Inertial**: Earth-centred, in the epoch's Earth–Moon plane.
-  - **3D** (three.js): the trajectory coloured by region, the zero-velocity surface, the section, the lunar
+  - **Inertial**: Earth-centered, in the epoch's Earth–Moon plane.
+  - **3D** (three.js): the trajectory colored by region, the zero-velocity surface, the section, the lunar
     ellipse cylinder and the L3–L4–L5 circle. In the inertial frame it also shows the Moon's path and the Sun
-    direction. Cameras: 3D, x–y, x–z or y–z; centred on the Earth–Moon system (default) or on the Moon.
+    direction. Cameras: 3D, x–y, x–z or y–z; centered on the Earth–Moon system (default) or on the Moon.
 - **Word timeline**: every symbol with its time. Symbols before "now" come from backward propagation. Clicking
   a symbol jumps the time slider there.
 - **Fine-tune**:
@@ -260,9 +266,9 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
 - **Δv map**: a symbolic map over (α, |Δv|) at fixed β, or over (α, β) at fixed |Δv|.
   - The burns made before this one are applied; later ones are ignored. The map therefore shows what this one
     burn can do on the trajectory it acts on.
-  - Colours: the word after the burn, for a burn that changes the future, or the word before it, read backward,
+  - Colors: the word after the burn, for a burn that changes the future, or the word before it, read backward,
     for one that changes the past. For a burn after the section that changes the future, the map can also show
-    how much of your word the whole trajectory realises.
+    how much of your word the whole trajectory realizes.
   - Click or drag on the map to set the burn.
 - **Real missions**: maneuvers loaded from a mission are applied outwards from the section. Burns after the
   crossing change the future and burns before it change the past.
@@ -273,7 +279,7 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
 - Perturbation switches choose the model (see [Dynamical models](#dynamical-models)).
 - **Earth return** (off by default): LEO (6,578 km), GEO (42,164 km) or a typed radius. A trajectory that comes
   back inside that 3D distance from the Earth ends there and its word gets a ⊕ (green in "class by ending"
-  colours). The 14 regions and the words before the return are unchanged, so the default maps stay as they were.
+  colors). The 14 regions and the words before the return are unchanged, so the default maps stay as they were.
   With a radius set, every map trajectory runs until it returns, hits a body or reaches the horizon, so maps take
   longer. Applies to the symbolic map, the trajectory, the maneuver plan and the Δv map.
 - The epoch (date and time) sets the model's phase angles, or the ephemeris for HFEM. Buttons step it by ±1 or
@@ -299,8 +305,8 @@ Burn directions:
 
 | frame | α | β |
 |---|---|---|
-| VNB | measured from V towards B (0° prograde, 90° outward, 180° retrograde) | towards N, the orbit normal |
-| rotating | measured from +x towards +y | towards +z |
+| VNB | measured from V toward B (0° prograde, 90° outward, 180° retrograde) | toward N, the orbit normal |
+| rotating | measured from +x toward +y | toward +z |
 
 In VNB, V is the velocity relative to the body (Moon or Earth), N is the orbit normal, and B = V × N.
 
@@ -328,10 +334,10 @@ In VNB, V is the velocity relative to the body (Moon or Earth), N is the orbit n
 **Missions** (header) loads a mission:
 - **Built in**: Artemis I and Artemis II (NASA/JSC OEM files in `public/data/missions`).
 - **Load a file…**: any CCSDS OEM or JPL Horizons vector table.
-  - Earth- or Moon-centred, in km and km/s.
+  - Earth- or Moon-centered, in km and km/s.
   - Time in UTC, TAI, TT or TDB (leap seconds are handled).
   - For Horizons, ask for a vector table (position and velocity) of the spacecraft with the Earth or the Moon
-    as the centre.
+    as the center.
 
 The states are converted to geocentric TDB and then to the app's pulsating Earth–Moon frame. For the mission,
 the panel then shows:
@@ -368,7 +374,7 @@ Limits:
 - **Partition** (`partition.ts`, `symbols.ts`):
   - `classify(x, y, C)` returns one of the 14 symbols. It is identical to the classifier in the Python code
     used for the paper.
-  - `boundary.ts` parametrises every boundary curve and finds each edge's pieces that are accessible at C.
+  - `boundary.ts` parametrizes every boundary curve and finds each edge's pieces that are accessible at C.
 - **Propagation** (`cr3bp.ts`):
   - an adaptive DOP853 integrator (8th order) with on-line region tracking, forward or backward in time;
   - it returns the word, the transition times, the final state and, on request, the samples;
@@ -411,7 +417,7 @@ src/
   brand.ts              credit and funding text for the start screen
   core/
     constants.ts        CR3BP constants, libration points, partition geometry, regimes
-    symbols.ts          alphabet, colours, graph layout, edges
+    symbols.ts          alphabet, colors, graph layout, edges
     partition.ts        point classifier and region raster
     boundary.ts         section boundaries on any edge, accessible pieces
     section.ts          section states and default windows
@@ -442,7 +448,7 @@ src/
     DvMap.tsx           Δv symbolic map
     MissionPanel.tsx    real missions
     ModelPanel.tsx      model and epoch box
-    palette.ts          class colour schemes
+    palette.ts          class color schemes
     widgets.tsx, styles.css
 public/
   brand/                logo, STAR Group mark, NSF logo

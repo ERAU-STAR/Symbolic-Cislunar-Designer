@@ -36,7 +36,7 @@ export function classWord(tokens: number[], status: number, coarse: boolean): st
   return names.join(' ');
 }
 
-/** number of leading user tokens realised by the trajectory (prefix match) */
+/** number of leading user tokens realized by the trajectory (prefix match) */
 export function matchLength(tokens: number[], user: number[], coarse: boolean, anySrc = false): number {
   const a = wordNames(tokens, coarse), b = wordNames(user, coarse);
   // anySrc (joined sections): the first symbol is the region the state starts in, whichever part of the section

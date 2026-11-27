@@ -43,7 +43,7 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
   const n = states.length / (m.t0 !== undefined ? m.stride! : 6);
   const out: JobResult = { id, tokens: [], times: [], status: new Uint8Array(n), tEnd: new Float32Array(n), btokens: [], bstatus: new Uint8Array(n) };
   const dyn = models.get(m.modelId);
-  if (!dyn) { out.error = 'model not initialised'; (self as unknown as Worker).postMessage(out); return; }
+  if (!dyn) { out.error = 'model not initialized'; (self as unknown as Worker).postMessage(out); return; }
   const userFine = wordNames(user, false);
   const userCoarse = wordNames(user, true);
   // stop once the paper class word is complete AND the user word is either

@@ -1,5 +1,5 @@
 // Screen 5: perturbation analysis. The same section map is computed along one axis (model, epoch, out-of-plane
-// angle psi3 or height z) and shown side by side with one colour per class, a difference map against a reference
+// angle psi3 or height z) and shown side by side with one color per class, a difference map against a reference
 // panel, the share of the section that keeps its class, the area of the main classes, and a point inspector.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { runMap, displayIndex, type MapState, type PointResult, type RunHandle } from '../core/mapEngine';
@@ -12,41 +12,62 @@ import { makeDyn, type ModelKind, type ModelParams } from '../core/models';
 import { sectionOpts, type Slice } from '../core/icmap';
 import { classWord } from '../core/words';
 import { buildLegend, type Legend } from './palette';
-import { Sym, ColourBar, type Colour } from './widgets';
+import { Sym, ColorBar, type Color } from './widgets';
 import { RegionView, FULL_VIEW } from './RegionView';
 import { phaseText } from './ModelPanel';
 import type { Pick } from './MapScreen';
 
-type Axis = 'model' | 'epoch' | 'psi3' | 'z';
+type Axis = 'model' | 'epoch' | 'phase' | 'psi3' | 'z';
+type Angle = 'f0' | 'th1' | 'th2' | 'th3';
+const ANGLES: Record<ModelKind, Angle[]> = { cr3bp: [], er3bp: ['f0'], hr4bp: ['th2'], qhr4bp_ecc: ['th1', 'th2'], qhr4bp_inc: ['th3', 'th2'], hfem: [] };
+const ANGLE_LABEL: Record<Angle, string> = { f0: 'f₀', th1: 'θ₁', th2: 'θ₂', th3: 'θ₃' };
 const KINDS: ModelKind[] = ['cr3bp', 'er3bp', 'hr4bp', 'qhr4bp_ecc', 'qhr4bp_inc', 'hfem'];
 const SHORT: Record<ModelKind, string> = { cr3bp: 'CR3BP', er3bp: 'ER3BP', hr4bp: 'HR4BP', qhr4bp_ecc: 'QHR4BP-e', qhr4bp_inc: 'QHR4BP-i', hfem: 'HFEM' };
-const DEFAULTS: Record<Exclude<Axis, 'model'>, string> = { epoch: '-14, -7, -3.5, 0, 3.5, 7, 14', psi3: '-10, -5, 0, 5, 10', z: '-0.02, -0.01, 0, 0.01, 0.02' };
+// eight panels by default (two rows of four); the epochs span about one lunar month
+const DEFAULTS: Record<Exclude<Axis, 'model'>, string> = { epoch: '0, 3.5, 7, 10.5, 14, 17.5, 21, 24.5', phase: '0, 45, 90, 135, 180, 225, 270, 315', psi3: '-15, -10, -5, -2, 0, 2, 5, 10', z: '-0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02' };
 const RES = { quick: { base: 12, levels: 3, label: '97 × 97' }, standard: { base: 12, levels: 4, label: '193 × 193' } } as const;
-const keep = { axis: 'model' as Axis, kinds: [...KINDS], vals: { ...DEFAULTS }, kind: null as ModelKind | null, res: 'quick' as keyof typeof RES, view: 'maps' as 'maps' | 'diff', ref: -1 };
+const keep = { axis: 'model' as Axis, kinds: [...KINDS], vals: { ...DEFAULTS }, kind: null as ModelKind | null, angle: 'th1' as Angle, res: 'quick' as keyof typeof RES, view: 'maps' as 'maps' | 'diff', ref: -1 };
 
 interface Props {
   C: number; user: number[]; userB: number[]; piece: Piece; win: Window | null; slice: Slice; horizonDays: number;
   retKm: number; coarse: boolean; anySrc: boolean; srcAlias?: string;
   modelKind: ModelKind; jd: number; ov?: PhaseOverride | null;
   pick: Pick | null;
-  colour: Colour; setColour: (c: Colour) => void; setCoarse: (b: boolean) => void;
+  color: Color; setColor: (c: Color) => void; setCoarse: (b: boolean) => void;
   /** apply a point (and optionally the panel's model, epoch and slice) to the other screens */
-  onApply: (p: Pick, panel?: { kind: ModelKind; jd: number; slice: Slice }) => void;
+  onApply: (p: Pick, panel?: { kind: ModelKind; jd: number; slice: Slice; ov: PhaseOverride | null }) => void;
 }
-interface Panel { label: string; kind: ModelKind; jd: number; slice: Slice; value: number | string }
+interface Panel { label: string; kind: ModelKind; jd: number; slice: Slice; value: number | string; angle?: { name: Angle; deg: number } }
+/** the phase override a panel runs with: the screen's hand-set phases, plus the panel's own angle on the phase axis */
+function panelOv(pn: Panel, ov: PhaseOverride | null | undefined, E: EpochInfo | null): PhaseOverride | null {
+  if (pn.kind === 'hfem' || pn.kind === 'cr3bp') return null;
+  if (!pn.angle) return ov ?? null;
+  const r = (pn.angle.deg * Math.PI) / 180, base: PhaseOverride = { ...(ov ?? {}) };
+  const ecc = ov?.ecc ?? E?.ecc ?? [0, 0], inc = ov?.inc ?? E?.inc ?? [0, 0];
+  switch (pn.angle.name) {
+    case 'f0': return { ...base, f0: r };
+    case 'th1': return { ...base, ecc: [r, ecc[1]] };
+    case 'th3': return { ...base, inc: [r, inc[1]] };
+    case 'th2': return pn.kind === 'hr4bp' ? { ...base, hrPhase: pn.angle.deg / 360 } : pn.kind === 'qhr4bp_ecc' ? { ...base, ecc: [ecc[0], r] } : { ...base, inc: [inc[0], r] };
+  }
+}
 const isoDay = (jd: number) => new Date((jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' ');
 
-export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, pick, colour, setColour, setCoarse, onApply }: Props) {
-  const mode = colour.by === 'match' ? 'match' as const : 'classes' as const, scheme = colour.by === 'ending' ? 'ending' as const : 'distinct' as const;
+export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, pick, color, setColor, setCoarse, onApply }: Props) {
+  const mode = color.by === 'match' ? 'match' as const : 'classes' as const, scheme = color.by === 'ending' ? 'ending' as const : 'distinct' as const;
   const [axis, setAxisS] = useState<Axis>(keep.axis);
   const [kinds, setKinds] = useState<ModelKind[]>(keep.kinds);
   const [vals, setVals] = useState(keep.vals);
   const [kind, setKind] = useState<ModelKind>(keep.kind ?? (modelKind === 'cr3bp' ? 'hfem' : modelKind));
+  const [angle, setAngle] = useState<Angle>(keep.angle);
+  // the phase axis needs a model with hand-settable phases
+  const pkind: ModelKind = ANGLES[kind].length ? kind : 'qhr4bp_ecc';
+  const pangle: Angle = ANGLES[pkind].includes(angle) ? angle : ANGLES[pkind][0];
   const [res, setRes] = useState(keep.res);
   const [view, setView] = useState(keep.view);
   const [refIdx, setRefIdx] = useState(keep.ref);
   const setAxis = (a: Axis) => { setAxisS(a); setRefIdx(-1); };
-  useEffect(() => { Object.assign(keep, { axis, kinds, vals, kind, res, view, ref: refIdx }); }, [axis, kinds, vals, kind, res, view, refIdx]);
+  useEffect(() => { Object.assign(keep, { axis, kinds, vals, kind, angle, res, view, ref: refIdx }); }, [axis, kinds, vals, kind, angle, res, view, refIdx]);
   const W = win ?? pieceWindow(piece);
 
   // the panels along the chosen axis
@@ -54,9 +75,10 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
     if (axis === 'model') return kinds.map((k) => ({ label: SHORT[k], kind: k, jd, slice, value: SHORT[k] }));
     const xs = vals[axis].split(/[,\s]+/).map(Number).filter((v) => Number.isFinite(v)).slice(0, 12);
     if (axis === 'epoch') return xs.map((d) => ({ label: `${d >= 0 ? '+' : ''}${d} d`, kind, jd: jd + d, slice, value: d }));
+    if (axis === 'phase') return xs.map((v) => ({ label: `${ANGLE_LABEL[pangle]} = ${v}°`, kind: pkind, jd, slice, value: v, angle: { name: pangle, deg: v } }));
     if (axis === 'psi3') return xs.map((v) => ({ label: `ψ₃ = ${v}°`, kind, jd, slice: { ...slice, psi3: v }, value: v }));
     return xs.map((v) => ({ label: `z = ${v}`, kind, jd, slice: { ...slice, z: v }, value: v }));
-  }, [axis, kinds, vals, kind, jd, slice]);
+  }, [axis, kinds, vals, kind, pkind, pangle, jd, slice]);
   // reference: CR3BP for models, the value 0 for the other axes, else the first panel
   const refAuto = Math.max(0, panels.findIndex((p) => p.value === 0 || p.value === 'CR3BP'));
   const ref = refIdx >= 0 && refIdx < panels.length ? refIdx : refAuto;
@@ -68,7 +90,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   const [tick, setTick] = useState(0);
   const runId = useRef(0);
   const cur = useRef<RunHandle | null>(null);
-  const runKey = JSON.stringify([panels.map((p) => [p.kind, p.jd, p.slice]), C, user, userB, piece.shape.id, piece.s0, piece.s1, piece.sign, W, horizonDays, retKm, anySrc, res, ovKey(ov)]);
+  const runKey = JSON.stringify([panels.map((p) => [p.kind, p.jd, p.slice, p.angle]), C, user, userB, piece.shape.id, piece.s0, piece.s1, piece.sign, W, horizonDays, retKm, anySrc, res, ovKey(ov)]);
   const [ranKey, setRanKey] = useState('');
   const paramsRef = useRef<(ModelParams | null)[]>([]);
   const compute = async () => {
@@ -81,9 +103,10 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
       const pn = panels[k];
       setMsg(`panel ${k + 1} of ${panels.length} (${pn.label}): loading the model…`);
       try {
-        const params = await buildModel(pn.kind, pn.jd, horizonDays, pn.kind === 'hfem' ? null : ov);
+        const pov = panelOv(pn, ov, pn.angle ? await epochInfo(pn.jd) : null);
+        const params = await buildModel(pn.kind, pn.jd, horizonDays, pov);
         const dyn = makeDyn(params); paramsRef.current[k] = params;
-        const mkey = pn.kind === 'cr3bp' ? 'cr3bp' : `${pn.kind}@${pn.jd.toFixed(5)}@h${horizonDays}${pn.kind !== 'hfem' ? ovKey(ov) : ''}`;
+        const mkey = pn.kind === 'cr3bp' ? 'cr3bp' : `${pn.kind}@${pn.jd.toFixed(5)}@h${horizonDays}${ovKey(pov)}`;
         const h = runMap({
           C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes: 'spsi', fixed: { s: 0, psi2: 0 },
           sopt: sectionOpts(pn.kind, dyn, pn.slice), win: W, base: RES[res].base, levels: RES[res].levels, model: params, modelKey: mkey,
@@ -99,7 +122,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   useEffect(() => () => { runId.current++; cur.current?.cancel(); }, []);
   const stale = ranKey !== '' && ranKey !== runKey;
 
-  // one legend for all panels, so a class has the same colour everywhere
+  // one legend for all panels, so a class has the same color everywhere
   const legend = useMemo<Legend | null>(() => {
     const counts = new Map<PointResult, number>();
     for (const st of states) if (st) for (let j = 0; j < st.n1; j++) for (let i = 0; i < st.n1; i++) {
@@ -107,8 +130,8 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
       const r = st.res.get(k); if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
     }
     if (!counts.size) return null;
-    return buildLegend([...counts.keys()], counts, mode, coarse, user, userB, { maxClasses: colour.max, depth: colour.depth, highlight: null, scheme, anySrc, srcAlias });
-  }, [states, tick, coarse, anySrc, srcAlias, mode, scheme, colour.max, colour.depth]); // eslint-disable-line react-hooks/exhaustive-deps
+    return buildLegend([...counts.keys()], counts, mode, coarse, user, userB, { maxClasses: color.max, depth: color.depth, highlight: null, scheme, anySrc, srcAlias });
+  }, [states, tick, coarse, anySrc, srcAlias, mode, scheme, color.max, color.depth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // per-cell class keys, the share that keeps the reference class, and class areas
   const stats = useMemo(() => {
@@ -215,8 +238,9 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   const phaseOf = (pn: Panel) => {
     if (pn.kind === 'cr3bp') return 'autonomous';
     const E = phases[pn.jd.toFixed(6)]; if (!E) return '';
-    const Ee = ov && pn.kind !== 'hfem' ? { ...E, ...ov } : E;
-    return phaseText(pn.kind, Ee as EpochInfo).replace(/theta(\d)/g, 'θ$1') + (ov && pn.kind !== 'hfem' ? ' (set by hand)' : '');
+    const pov = panelOv(pn, ov, E);
+    const Ee = pov ? { ...E, ...pov } : E;
+    return phaseText(pn.kind, Ee as EpochInfo).replace(/theta(\d)/g, 'θ$1') + (ov && pn.kind !== 'hfem' && !pn.angle ? ' (set by hand)' : '');
   };
 
   // exports
@@ -298,11 +322,11 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
       </div>
       <div className="cmp-side">
         <b>Perturbation analysis</b>
-        <div className="dim small">The section map of screen 2 along one axis, side by side, with one colour per class.</div>
+        <div className="dim small">The section map of screen 2 along one axis, side by side, with one color per class.</div>
         <div className="row small">
           <span>Compare</span>
           <div className="seg">
-            {(['model', 'epoch', 'psi3', 'z'] as Axis[]).map((a) => <button key={a} className={axis === a ? 'on' : ''} onClick={() => setAxis(a)}>{a === 'model' ? 'models' : a === 'epoch' ? 'epochs' : a === 'psi3' ? 'ψ₃' : 'z'}</button>)}
+            {(['model', 'epoch', 'phase', 'psi3', 'z'] as Axis[]).map((a) => <button key={a} className={axis === a ? 'on' : ''} onClick={() => setAxis(a)}>{a === 'model' ? 'models' : a === 'epoch' ? 'epochs' : a === 'phase' ? 'phases' : a === 'psi3' ? 'ψ₃' : 'z'}</button>)}
           </div>
         </div>
         {axis === 'model' ? (
@@ -312,15 +336,23 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         ) : (
           <>
             <label className="row small">model
-              <select value={kind} onChange={(e) => setKind(e.target.value as ModelKind)}>{KINDS.map((k) => <option key={k} value={k}>{MODEL_LABEL[k]}</option>)}</select>
+              <select value={axis === 'phase' ? pkind : kind} onChange={(e) => setKind(e.target.value as ModelKind)}>
+                {KINDS.filter((k) => axis !== 'phase' || ANGLES[k].length).map((k) => <option key={k} value={k}>{MODEL_LABEL[k]}</option>)}
+              </select>
             </label>
-            <label className="row small">{axis === 'epoch' ? 'days from the epoch' : axis === 'psi3' ? 'ψ₃ values [deg]' : 'z values [ndim]'}
+            {axis === 'phase' && (
+              <div className="row small"><span>angle</span>
+                <div className="seg">{ANGLES[pkind].map((a) => <button key={a} className={pangle === a ? 'on' : ''} onClick={() => setAngle(a)}>{ANGLE_LABEL[a]}</button>)}</div>
+                <span className="dim">the other angles stay at the epoch's{ov ? ' (or hand-set)' : ''} values</span>
+              </div>
+            )}
+            <label className="row small">{axis === 'epoch' ? 'days from the epoch' : axis === 'phase' ? `${ANGLE_LABEL[pangle]} values [deg]` : axis === 'psi3' ? 'ψ₃ values [deg]' : 'z values [ndim]'}
               <input type="text" value={vals[axis]} style={{ width: 210 }} onChange={(e) => setVals({ ...vals, [axis]: e.target.value })} />
             </label>
             {axis === 'epoch' && kind === 'cr3bp' && <div className="warn small">The CR3BP has no epoch: every panel is the same.</div>}
           </>
         )}
-        <ColourBar c={colour} set={setColour} coarse={coarse} setCoarse={setCoarse} />
+        <ColorBar c={color} set={setColor} coarse={coarse} setCoarse={setCoarse} />
         <div className="row small">
           <span>Resolution</span>
           <div className="seg">{(Object.keys(RES) as (keyof typeof RES)[]).map((r) => <button key={r} className={res === r ? 'on' : ''} onClick={() => setRes(r)}>{RES[r].label}</button>)}</div>
@@ -381,7 +413,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
               <button className="link small" onClick={() => setProbe(null)}>clear</button></div>
             <div className="row">
               <button className="primary" onClick={() => { onApply({ psi1: probe.u, psi2: probe.v }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} is now the point of the symbolic map, the trajectory and the maneuvers.`); setProbe(null); }} title="the symbolic map, the trajectory and the maneuver screens use this point (model and epoch unchanged)">✓ Apply this point</button>
-              {panels[probe.k] && <button onClick={() => { const pn = panels[probe.k]; onApply({ psi1: probe.u, psi2: probe.v }, { kind: pn.kind, jd: pn.jd, slice: pn.slice }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} with ${pn.label} is now used by the other screens.`); setProbe(null); }}
+              {panels[probe.k] && <button onClick={() => { const pn = panels[probe.k]; onApply({ psi1: probe.u, psi2: probe.v }, { kind: pn.kind, jd: pn.jd, slice: pn.slice, ov: panelOv(pn, ov, phases[pn.jd.toFixed(6)] ?? null) }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} with ${pn.label} is now used by the other screens.`); setProbe(null); }}
                 title="also switch the model, epoch and z / ψ₃ to the panel's">Apply with {panels[probe.k].label}</button>}
             </div>
             <table className="small"><tbody>

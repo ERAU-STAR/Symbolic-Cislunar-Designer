@@ -35,7 +35,7 @@ for (const b of BUILTIN.filter((x) => x.id === (process.argv[2] ?? 'artemis1')))
     for (let d = -H + 1; d < H; d += 2) {
       const q = P.t.findIndex((t) => t * TSTAR_DAYS >= d); if (q < 0) break; if (!missionStateAt(M, c.jd + P.t[q] * TSTAR_DAYS)) { if (d < 0) continue; break; }
       const X = missionStateAt(M, c.jd + P.t[q] * TSTAR_DAYS); if (!X) break;
-      const I = P.I![q]; // Earth-centred, epoch EM plane, 384400 km units: compare distances from Earth and Moon instead
+      const I = P.I![q]; // Earth-centered, epoch EM plane, 384400 km units: compare distances from Earth and Moon instead
       const rE = Math.hypot(...I.sc) * 384400, rM = Math.hypot(I.sc[0] - I.moon[0], I.sc[1] - I.moon[1], I.sc[2] - I.moon[2]) * 384400;
       const XE = Math.hypot(X[0], X[1], X[2]);
       devs.push(`${d}d:${Math.abs(rE - XE).toFixed(0)}`);

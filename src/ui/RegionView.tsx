@@ -22,7 +22,7 @@ interface Props {
   initialView?: View;
   /** reference curve (e.g. a real mission), drawn in purple under the trajectory */
   overlay?: { x: number[]; y: number[] } | null;
-  /** several trajectories at once (perturbation screen), each in its own colour */
+  /** several trajectories at once (perturbation screen), each in its own color */
   multi?: { x: number[]; y: number[]; color: string }[] | null;
 }
 
@@ -195,7 +195,7 @@ export function RegionView({ C, word = [], allowed = null, onPick, traj = null, 
       g.fillStyle = m.color; g.beginPath(); g.arc(X(m.x[m.x.length - 1]), Y(m.y[m.y.length - 1]), 3.5, 0, 7); g.fill();
       g.lineWidth = 1;
     }
-    // trajectory overlay: past (grey dashed) before the section point, future solid
+    // trajectory overlay: past (gray dashed) before the section point, future solid
     if (traj && traj.x.length > 1) {
       const k0 = Math.min(traj.start ?? 0, traj.x.length - 1);
       const seg = (a: number, b: number) => { g.beginPath(); for (let q = a; q <= b; q++) q === a ? g.moveTo(X(traj.x[q]), Y(traj.y[q])) : g.lineTo(X(traj.x[q]), Y(traj.y[q])); g.stroke(); };

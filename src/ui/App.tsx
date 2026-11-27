@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RegionView } from './RegionView';
 import { GraphView } from './GraphView';
-import { CSlider, Chip, ReturnSel, COLOUR0, type Colour } from './widgets';
+import { CSlider, Chip, ReturnSel, COLOR0, type Color } from './widgets';
 import { CompareScreen } from './CompareScreen';
 import { ModelPanel, ModelQuick, modelOf, phaseText, useEpochInfo, type Perturb } from './ModelPanel';
 import { jdOf, buildModel, type PhaseOverride } from '../core/modelSetup';
@@ -75,16 +75,16 @@ export function App() {
     const w = widest(pieces); setPieceIdx(w ? pieces.indexOf(w) : 0);
   }, [pieces]);
   const rawPiece = pieces[Math.min(pieceIdx, pieces.length - 1)] ?? null;
-  // joined section: the piece plus its neighbours on the same boundary that lead into the same target from other regions
+  // joined section: the piece plus its neighbors on the same boundary that lead into the same target from other regions
   const [joined, setJoined] = useState(true);
   const [retKm, setRetKm] = useState(0); // Earth-return radius [km], 0 = off
-  const [colour, setColour] = useState<Colour>(COLOUR0); // colour setting of screens 2 and 3
+  const [color, setColor] = useState<Color>(COLOR0); // color setting of screens 2 and 3
   const jsec = useMemo(() => (rawPiece && word.length >= 2 ? joinedSection(rawPiece, src, tgt, C) : null), [rawPiece, src, tgt, C, word.length]);
   const joinOn = joined && !!jsec && jsec.parts.length > 1;
   const piece = joinOn ? jsec!.piece : rawPiece;
   const userF = useMemo(() => word.slice(p - 1), [word, p]);
   const userB = useMemo(() => (p > 1 ? word.slice(0, p).reverse() : []), [word, p]);
-  // on a joined section the picked point may start in a neighbouring region: screens 4 and 5 match from that region
+  // on a joined section the picked point may start in a neighboring region: screens 4 and 5 match from that region
   const pickSrc = useMemo(() => {
     if (!joinOn || !pick) return src;
     for (const q of jsec!.parts) for (const k of [0, -360, 360]) if (pick.psi1 + k >= q.s0 - 1e-6 && pick.psi1 + k <= q.s1 + 1e-6) return q.src;
@@ -218,7 +218,7 @@ export function App() {
     <div className="app">
       {splash && <Splash onStart={() => setSplash(false)} />}
       <header>
-        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.18 · by Seur Gi Jo</span></div>
+        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.19 · by Seur Gi Jo</span></div>
         <nav>
           <button className={showMission ? 'on' : ''} onClick={() => setShowMission((v) => !v)} title="load Artemis I/II or your own OEM / Horizons file">Missions{mission ? ` · ${mission.name}` : ''}</button>
           <button className={screen === 'word' ? 'on' : ''} onClick={() => setScreen('word')}>1 · Word</button>
@@ -264,7 +264,7 @@ export function App() {
             win={win} setWin={setWin} pick={pick} onPick={(p) => { setPick(p); setScreen('traj'); }}
             modelKind={model.kind!} modelName={model.name} jd={jd} phase={phase} ov={phaseOv}
             modelControls={controls} retKm={retKm}
-            slice={slice} setSlice={setSlice} onMapState={setMapView} marks={marks} colour={colour} setColour={setColour} />
+            slice={slice} setSlice={setSlice} onMapState={setMapView} marks={marks} color={color} setColor={setColor} />
         </main>
       )}
 
@@ -290,7 +290,7 @@ export function App() {
         <main className="full">
           <CompareScreen C={C} user={userF} userB={userB} piece={piece} win={win} slice={slice} horizonDays={horizonDays} retKm={retKm} coarse={coarse}
             anySrc={joinOn} srcAlias={joinOn ? (() => { const L = new Set(jsec!.parts.map((q) => NAMES[q.src][0])); return L.size === 1 ? [...L][0] : '·'; })() : undefined}
-            modelKind={model.kind ?? 'cr3bp'} jd={jd} ov={phaseOv} pick={pick} colour={colour} setColour={setColour} setCoarse={setCoarse}
+            modelKind={model.kind ?? 'cr3bp'} jd={jd} ov={phaseOv} pick={pick} color={color} setColor={setColor} setCoarse={setCoarse}
             onApply={(pp, st) => {
               // the chosen point becomes the pick of screens 2, 4 and 5; optionally with the panel's model, epoch and slice
               setPick(pp);
@@ -298,7 +298,7 @@ export function App() {
                 const P: Record<ModelKind, Perturb> = { cr3bp: { ecc: false, sun: false, inc: false, ephem: false }, er3bp: { ecc: true, sun: false, inc: false, ephem: false },
                   hr4bp: { ecc: false, sun: true, inc: false, ephem: false }, qhr4bp_ecc: { ecc: true, sun: true, inc: false, ephem: false },
                   qhr4bp_inc: { ecc: false, sun: true, inc: true, ephem: false }, hfem: { ecc: false, sun: false, inc: false, ephem: true } };
-                setPerturb(P[st.kind]); setEpoch(tdbToIso(st.jd, false)); setSlice(st.slice);
+                setPerturb(P[st.kind]); setEpoch(tdbToIso(st.jd, false)); setSlice(st.slice); setPhaseOv(st.ov);
               }
             }} />
         </main>

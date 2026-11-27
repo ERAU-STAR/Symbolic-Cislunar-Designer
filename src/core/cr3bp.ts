@@ -36,7 +36,7 @@ export interface PropResult {
   tEnd: number; // [tau]
   t?: number[]; // [tau]
   P?: number[][]; // pulsating (x, y, z)
-  I?: Inertial[]; // inertial snapshots (Earth-centred, epoch Earth-Moon plane)
+  I?: Inertial[]; // inertial snapshots (Earth-centered, epoch Earth-Moon plane)
   Y0?: number[]; // model initial state
   yEnd?: number[]; // model state at tEnd
 }

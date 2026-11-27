@@ -137,7 +137,7 @@ export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, m
         </label>
         <div className="row">
           {fullF && fullB
-            ? <span className="ok">Realises your word ({userBLen ? userBLen - 1 + userLen : userLen} symbols)</span>
+            ? <span className="ok">Realizes your word ({userBLen ? userBLen - 1 + userLen : userLen} symbols)</span>
             : <span className="warn">Future: {m} of {userLen} symbols{hasPast ? ` · past: ${Math.max(0, mb - 1)} of ${userBLen - 1}` : ''}</span>}
           {!hasPast && <label className="switch small"><input type="checkbox" checked={showPast} onChange={(e) => setShowPast(e.target.checked)} /> show the past too</label>}
         </div>
@@ -188,7 +188,7 @@ export function Inertial({ P, breaks = [] }: { P: InertialPt[]; breaks?: number[
     c.width = sz * dpr; c.height = sz * dpr;
     const g = c.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#fff'; g.fillRect(0, 0, sz, sz);
-    // Earth-centred, epoch Earth-Moon plane, Moon on +x at t = 0, unit 384 400 km
+    // Earth-centered, epoch Earth-Moon plane, Moon on +x at t = 0, unit 384 400 km
     const R = Math.max(1.25, ...P.map((q) => Math.hypot(q.sc[0], q.sc[1])), ...P.map((q) => Math.hypot(q.moon[0], q.moon[1]))) * 1.12;
     const X = (x: number) => sz / 2 + (x / R) * (sz / 2), Yp = (y: number) => sz / 2 - (y / R) * (sz / 2);
     // Moon path so far (dashed) and Earth
@@ -203,7 +203,7 @@ export function Inertial({ P, breaks = [] }: { P: InertialPt[]; breaks?: number[
     breaks.filter((b) => b - 1 < P.length).forEach((b) => { const q = P[b - 1]; g.fillStyle = '#dc2626'; g.beginPath(); g.moveTo(X(q.sc[0]), Yp(q.sc[1]) - 7); g.lineTo(X(q.sc[0]) + 6, Yp(q.sc[1]) + 4.5); g.lineTo(X(q.sc[0]) - 6, Yp(q.sc[1]) + 4.5); g.fill(); });
     g.fillStyle = '#f59e0b'; g.strokeStyle = '#000'; g.beginPath(); g.arc(X(e.sc[0]), Yp(e.sc[1]), 5, 0, 7); g.fill(); g.stroke();
     g.fillStyle = '#333'; g.font = '12px system-ui';
-    g.fillText('Inertial, Earth-centred (Moon at +x at the start)', 8, 16);
+    g.fillText('Inertial, Earth-centered (Moon at +x at the start)', 8, 16);
     g.fillText('unit: 384 400 km', 8, 32);
     // Sun direction arrow at the border
     if (e.sun) {

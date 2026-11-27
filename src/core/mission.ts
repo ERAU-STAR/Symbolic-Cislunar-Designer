@@ -265,7 +265,7 @@ export async function processMission(raw: MissionRaw, o: ProcessOpts = {}): Prom
     const dv = 1000 * Math.hypot(y[3] - X[k + 1][3], y[4] - X[k + 1][4], y[5] - X[k + 1][5]);
     res.push({ jd: 0.5 * (raw.jd[k] + raw.jd[k + 1]), dv: near ? 0 : dv });
   }
-  // a maneuver is a residual above the threshold AND well above its neighbours: close to the Earth (J2) or in
+  // a maneuver is a residual above the threshold AND well above its neighbors: close to the Earth (J2) or in
   // low lunar orbit (lunar gravity field) the point-mass HFEM leaves a smooth, larger background residual
   const W = 25;
   for (let k = 0; k < res.length; k++) {

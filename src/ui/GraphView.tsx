@@ -10,7 +10,7 @@ interface Props {
 const R = 0.3;
 const P = (id: number) => ({ x: NODE_POS[id][0], y: -NODE_POS[id][1] }); // svg y down
 
-// move an end point from a node centre to its circle, towards a control point
+// move an end point from a node center to its circle, toward a control point
 function trim(A: { x: number; y: number }, Q: { x: number; y: number }, r = R + 0.02) {
   const d = Math.hypot(Q.x - A.x, Q.y - A.y) || 1;
   return { x: A.x + (r * (Q.x - A.x)) / d, y: A.y + (r * (Q.y - A.y)) / d };
@@ -24,7 +24,7 @@ function edgePath(a: number, b: number, active: Set<number>): string {
     const A = trim(A0, c1), B = trim(B0, c2);
     return `M${A.x},${A.y} C ${c1.x},${c1.y} ${c2.x},${c2.y} ${B.x},${B.y}`;
   }
-  // hand-routed edges that would otherwise run over a neighbouring node
+  // hand-routed edges that would otherwise run over a neighboring node
   const ctrl: Record<string, [number, number]> = {
     'M_R-X_T': [4.15, 1.75], 'M_R-X_B': [4.15, -1.75], // outside M_T2 / M_B2
     'X_L-X_T': [-2.55, 2.0], 'X_B-X_L': [-2.55, -2.0], // outside E_T / E_B
@@ -35,7 +35,7 @@ function edgePath(a: number, b: number, active: Set<number>): string {
     return `M${a2.x},${a2.y} Q${Q.x},${Q.y} ${b2.x},${b2.y}`;
   }
   const A = A0, B = B0;
-  // bend edges that would pass through another node, away from the graph centre
+  // bend edges that would pass through another node, away from the graph center
   const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
   let near = false;
   for (const id of ALL_IDS) {

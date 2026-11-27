@@ -3,7 +3,7 @@
 // [rho, rho'] with rho the barycentric Earth-Moon pulsating position and
 // rho' = d rho / d tau' (tau' = instantaneous frame rotation angle). Each model
 // converts rho' with its own frame rate: d rho/d tau = rho' * omega_m * tstar
-// ("same position + instantaneous angular-rate normalisation"), so psi1, psi2
+// ("same position + instantaneous angular-rate normalization"), so psi1, psi2
 // and C_ref are identical in every model.
 import { MU } from './constants';
 
@@ -49,7 +49,7 @@ export interface Dyn {
   l0: number;
   /** length unit of the pulsating frame at t [km] (for display) */
   ell(t: number, y: Float64Array): number;
-  /** inertial snapshot for display: Earth-centred, Earth-Moon plane at the epoch, Moon on +x at t = 0,
+  /** inertial snapshot for display: Earth-centered, Earth-Moon plane at the epoch, Moon on +x at t = 0,
    *  units of 384 400 km; sun = unit direction to the Sun (models with the Sun only) */
   inertial(t: number, y: Float64Array): Inertial;
 }

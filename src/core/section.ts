@@ -55,7 +55,7 @@ export function defaultWindow(src: number, tgt: number, C: number): Window | nul
   const arcs = edgeArcs(src, tgt, C);
   if (!arcs.length) return null;
   const [a, b] = arcs.reduce((m, r) => (r[1] - r[0] > m[1] - m[0] ? r : m));
-  // inward directions: centred on the inward normal, +-90 deg
+  // inward directions: centered on the inward normal, +-90 deg
   const mid = 0.5 * (a + b) * D2R;
   const nIn = Math.atan2(-Math.sin(mid) / B_STAR, -Math.cos(mid) / A_STAR) / D2R;
   const half = 90 + 0.5 * (b - a);
