@@ -24,12 +24,15 @@ export interface PropOptions {
   /** start from a model state at model time t0*tPerTau instead of the section state (maneuver segments) */
   y0?: ArrayLike<number>;
   t0?: number; // [tau]
+  /** Earth-return radius [km] (0 = off): stop with status 4 when the trajectory comes inside it (3D distance
+   *  from the Earth, in the propagation direction; a start inside it counts only after leaving it) */
+  retKm?: number;
 }
 
 export interface PropResult {
   tokens: number[]; // fine region ids, consecutive duplicates removed
   times: number[]; // entry time of each token [tau]
-  status: 0 | 1 | 2 | 3; // 0 horizon, 1 Moon impact, 2 Earth impact, 3 stopped early
+  status: 0 | 1 | 2 | 3 | 4; // 0 horizon, 1 Moon impact, 2 Earth impact, 3 stopped early, 4 Earth return (retKm)
   tEnd: number; // [tau]
   t?: number[]; // [tau]
   P?: number[][]; // pulsating (x, y, z)
@@ -66,6 +69,11 @@ export function propagate(x0: State, o: PropOptions): PropResult {
   const rec = o.record ? { t: [tS / sc], P: [[pos[0], pos[1], pos[2]]], I: [dyn.inertial(tS, y)] } : null;
   let status: PropResult['status'] = 0;
   let steps = 0;
+  // Earth return: distance from the Earth in km from the inertial snapshot (384 400 km units); a cheap pulsating-frame
+  // test first, the exact one only within reach of the radius
+  const retKm = o.retKm ?? 0;
+  const earthKm = (tt: number, yy: Float64Array) => { const s = dyn.inertial(tt, yy).sc; return Math.hypot(s[0], s[1], s[2]) * 384400; };
+  let armed = retKm > 0 && earthKm(tS, y) >= retKm;
   // t runs 0 -> dir*tEnd; h is the step magnitude, hs the signed step
   const tFin = tS + dir * tEnd;
   while (dir * (t - tS) < tEnd && steps < 2_000_000) {
@@ -113,6 +121,11 @@ export function propagate(x0: State, o: PropOptions): PropResult {
       if (imp === 1) { push(ID.MC, t); status = 1; break; }
       if (imp === 2) { push(ID.EC, t); status = 2; break; }
       if (push(classify(pos[0], pos[1], Cj), t) && o.stop && o.stop(tokens)) { status = 3; break; }
+      if (retKm > 0 && (!armed || Math.hypot(pos[0] + MU, pos[1], pos[2]) * 3.5e5 < retKm * 1.05)) {
+        const rk = earthKm(t, y);
+        if (!armed) { if (rk >= retKm) armed = true; }
+        else if (rk < retKm) { status = 4; break; }
+      }
       const fac = err > 0 ? 0.9 * err ** (-1 / 8) : 10;
       h *= Math.min(10, Math.max(0.2, fac));
     } else {

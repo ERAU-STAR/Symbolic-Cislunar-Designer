@@ -246,3 +246,6 @@ main { flex: 1; min-height: 0; }
   .man-screen { flex-wrap: nowrap; align-items: flex-start; }
   .man-screen > .traj-side { max-height: calc(100vh - 150px); overflow-y: auto; padding-right: 4px; }
 }
+.ret-mark { color: #15803d; font-weight: 700; }
+.model-and-ret { display: flex; flex-direction: column; gap: 6px; }
+.ret-sel select { font-size: 13px; }

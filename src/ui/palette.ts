@@ -10,6 +10,7 @@ export const FORBIDDEN_RGB: [number, number, number] = [255, 255, 255];
 export const OUTGOING_RGB: [number, number, number] = [233, 229, 245];
 
 const FAMILY: [RegExp, [number, number, number]][] = [
+  [/⊕$/, [22, 150, 70]], // came back inside the Earth-return radius
   [/E_C\*$/, [90, 0, 0]],
   [/E_\w+$/, [217, 51, 51]],
   [/M_C\*$/, [140, 140, 140]],
@@ -131,7 +132,7 @@ export function buildLegend(results: PointResult[], counts: Map<PointResult, num
       const names = wordNames(t, coarse);
       const next = names[fLen];
       if (next) return `match → ${next}`;
-      return r.status === 1 ? 'match → M_C*' : r.status === 2 ? 'match → E_C*' : 'match (word ends at horizon)';
+      return r.status === 1 ? 'match → M_C*' : r.status === 2 ? 'match → E_C*' : r.status === 4 ? 'match → ⊕ (Earth return)' : 'match (word ends at horizon)';
     });
   };
   const tally = new Map<string, number>();

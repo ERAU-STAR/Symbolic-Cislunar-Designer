@@ -65,3 +65,19 @@ export function CSlider({ C, onChange }: { C: number; onChange: (c: number) => v
 }
 
 export const CRIT = { C_L1, C_L2, C_L3 };
+
+/** Earth-return radius [km]: off, LEO, GEO or a typed value. A trajectory that comes back inside it ends there (⊕). */
+export const RETURN_PRESETS: [string, number][] = [['off', 0], ['LEO 6,578 km', 6578], ['GEO 42,164 km', 42164]];
+export function ReturnSel({ km, setKm }: { km: number; setKm: (v: number) => void }) {
+  const preset = RETURN_PRESETS.find(([, v]) => v === km);
+  return (
+    <label className="row small ret-sel" title="a trajectory that comes back inside this distance from the Earth (3D) ends there and is marked ⊕; the regions and words are unchanged">
+      <span>Earth return</span>
+      <select value={preset ? String(km) : 'custom'} onChange={(e) => { if (e.target.value !== 'custom') setKm(+e.target.value); else if (preset) setKm(km || 100000); }}>
+        {RETURN_PRESETS.map(([l, v]) => <option key={v} value={String(v)}>{l}</option>)}
+        <option value="custom">custom…</option>
+      </select>
+      {!preset && <><input type="number" min={6378} step={1000} value={km} style={{ width: 90 }} onChange={(e) => { const v = +e.target.value; if (v > 6378) setKm(v); }} /><span className="dim">km</span></>}
+    </label>
+  );
+}

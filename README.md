@@ -240,6 +240,11 @@ Here you add impulsive burns to the trajectory from screen 3 and see how they ch
 
 ### Model box (screens 2–4)
 - Perturbation switches choose the model (see [Dynamical models](#dynamical-models)).
+- **Earth return** (off by default): LEO (6,578 km), GEO (42,164 km) or a typed radius. A trajectory that comes
+  back inside that 3D distance from the Earth ends there and its word gets a ⊕ (green in the "By ending"
+  colours). The 14 regions and the words before the return are unchanged, so the default maps stay as they were.
+  With a radius set, every map trajectory runs until it returns, hits a body or reaches the horizon, so maps take
+  longer. Applies to the symbolic map, the trajectory, the maneuver plan and the Δv map.
 - The epoch (date and time) sets the model's phase angles, or the ephemeris for HFEM. Buttons step it by ±1 or
   ±7 days.
 - In ER3BP, HR4BP and the QHR4BP models the phase angles (f₀, θ₁, θ₂, θ₃) can also be set by hand with sliders.
@@ -426,6 +431,7 @@ Run a check with `npx tsx tests/<name>.ts`:
 | `maneuver.ts` | measured inertial Δv equals the request to 1e-4 m/s in every model and frame; the no-burn plan equals plain propagation; CR3BP C after a burn equals the Jacobi constant of the new state; the Δv-map state equals the plan state |
 | `maneuver_seq.ts` | the sequential design: with the default sides it equals the section-anchored plan, with all burns changing the past it equals the keep-the-end plan, and the Δv map reproduces the plan state for mixed sides |
 | `maneuver_back.ts`, `maneuver_anchored.ts` | backward and anchored plans: the section point is kept, burns re-apply exactly (1e-12 to 1e-15), the Δv map at a past burn reproduces the plan |
+| `earth_return.ts` | the Earth-return radius: off reproduces the default runs exactly; with GEO, 208 of 848 trajectories near the Artemis II entry (C = 2.2939) return within 30 d, none in the Fig. 12 window (perigees stay above ~79 000 km) |
 | `missions.ts`, `mission_fit.ts` | mission parsing and detected maneuvers (Artemis I: OPF 179, DRI 111, DRDB 138, RPF 292 m/s); deviation from the real trajectory with fitted burns |
 
 `validation/` holds the class map extracted from the paper's Fig. 12. `tests/app_data_gen.py` regenerates

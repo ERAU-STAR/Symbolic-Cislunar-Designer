@@ -29,6 +29,8 @@ export interface MapParams {
   noCache?: boolean;
   /** joined section: the user word's first symbol matches whichever region a state starts in */
   anySrc?: boolean;
+  /** Earth-return radius [km] (0 / undefined = off) */
+  retKm?: number;
 }
 export interface CustomMap {
   key: string; // identifies the map in the cache
@@ -158,8 +160,8 @@ function inwardAt(p: MapParams, u: number, v: number) {
 }
 
 export function cacheKey(p: MapParams) {
-  if (p.custom) return JSON.stringify([ENGINE_VERSION, 'custom', p.custom.key, p.modelKey, +p.tEnd.toFixed(4), p.custom.maxSym, p.win, p.base, p.levels]);
-  return JSON.stringify([ENGINE_VERSION, p.modelKey, +p.C.toFixed(6), +p.tEnd.toFixed(4), p.user, p.userB, p.piece.shape.id, p.piece.sign, p.sopt, p.axes, p.axes === 'zpsi3' ? p.fixed : null, p.win, p.base, p.levels, !!p.anySrc]);
+  if (p.custom) return JSON.stringify([ENGINE_VERSION, 'custom', p.custom.key, p.modelKey, +p.tEnd.toFixed(4), p.custom.maxSym, p.win, p.base, p.levels, p.retKm ?? 0]);
+  return JSON.stringify([ENGINE_VERSION, p.modelKey, +p.C.toFixed(6), +p.tEnd.toFixed(4), p.user, p.userB, p.piece.shape.id, p.piece.sign, p.sopt, p.axes, p.axes === 'zpsi3' ? p.fixed : null, p.win, p.base, p.levels, !!p.anySrc, p.retKm ?? 0]);
 }
 interface Stored {
   level: number;
@@ -231,7 +233,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
         const ks = todo.slice(c, c + chunk), gs = got.slice(c, c + chunk);
         const states = new Float64Array(st * ks.length), Cs = new Float64Array(ks.length);
         gs.forEach((g, q) => { states.set(g.y, st * q); Cs[q] = g.C; });
-        jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: [], userB: [], states, t0: cu.t0, stride: st, maxSym: cu.maxSym, Cs }).then((r) => {
+        jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: [], userB: [], retKm: p.retKm ?? 0, states, t0: cu.t0, stride: st, maxSym: cu.maxSym, Cs }).then((r) => {
           if (cancelled) return;
           if (r.error) throw new Error(r.error);
           ks.forEach((k, q) => {
@@ -269,7 +271,7 @@ export function runMap(p: MapParams, onUpdate: (s: MapState, msg: string) => voi
           const i = k % n, j = (k - i) / n;
           states.set(stateAt(p, s.psi1[i], s.psi2[j])!, 6 * q);
         });
-        jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: p.user, userB: p.userB, anySrc: !!p.anySrc, states }).then((r) => {
+        jobs.push(P.run({ modelId, C: p.C, tEnd: p.tEnd, user: p.user, userB: p.userB, anySrc: !!p.anySrc, retKm: p.retKm ?? 0, states }).then((r) => {
           if (cancelled) return;
           if (r.error) throw new Error(r.error);
           ks.forEach((k, q) => {

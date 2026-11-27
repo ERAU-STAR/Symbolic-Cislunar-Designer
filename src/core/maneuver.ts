@@ -370,13 +370,13 @@ export function runPlanAnchored(dyn: Dyn, s0: number[], C: number, horizonDays: 
 // propagates state - dv backward. Editing a burn re-applies the later ones on top of it.
 interface SeqPiece { a: number; y: Float64Array; C: number; lo: number; hi: number } // times in tau
 
-function propTo(dyn: Dyn, y: ArrayLike<number>, a: number, t: number, C: number): Float64Array | null {
+function propTo(dyn: Dyn, y: ArrayLike<number>, a: number, t: number, C: number, retKm = 0): Float64Array | null {
   if (t === a) return Float64Array.from(y as number[]);
-  const r = propagate([], { y0: y, t0: a, tEnd: Math.abs(t - a), dir: t > a ? 1 : -1, C, dyn, hMax: 0.01 });
+  const r = propagate([], { y0: y, t0: a, tEnd: Math.abs(t - a), dir: t > a ? 1 : -1, C, dyn, hMax: 0.01, retKm });
   return r.status === 0 ? Float64Array.from(r.yEnd!) : null;
 }
 
-function buildPieces(dyn: Dyn, s0: number[], C: number, H: number, burns: Burn[]) {
+function buildPieces(dyn: Dyn, s0: number[], C: number, H: number, burns: Burn[], retKm = 0) {
   let pieces: SeqPiece[] = [{ a: 0, y: dyn.init(s0), C, lo: -H, hi: H }];
   const out: BurnResult[] = burns.map((b) => ({ burn: b, reached: false, tau: b.tDays / TSTAR_DAYS, dvMag: Math.abs(b.mag) }));
   burns.forEach((b, q) => {
@@ -387,8 +387,8 @@ function buildPieces(dyn: Dyn, s0: number[], C: number, H: number, burns: Burn[]
     const k = pieces.findIndex((pc) => (fut ? pc.lo < tb && tb <= pc.hi : pc.lo <= tb && tb < pc.hi));
     if (k < 0) return;
     const pc = pieces[k];
-    const yk = propTo(dyn, pc.y, pc.a, tb, pc.C);
-    if (!yk) return; // the trajectory ends (impact) before the burn
+    const yk = propTo(dyn, pc.y, pc.a, tb, pc.C, retKm);
+    if (!yk) return; // the trajectory ends (impact or Earth return) before the burn
     const tm = tb * dyn.tPerTau;
     const d = dvOf(b);
     const { y: yn, dvIn } = applyDv(dyn, tm, yk, b.frame, fut ? d : (d.map((v) => -v) as V3));
@@ -411,17 +411,17 @@ function buildPieces(dyn: Dyn, s0: number[], C: number, H: number, burns: Burn[]
 }
 
 /** sequential plan, sampled over -H .. +H (time ascending) */
-export function runPlanSeq(dyn: Dyn, s0: number[], C: number, horizonDays: number, burns: Burn[]): PlanResult & { now: number; Cs: number[] } {
+export function runPlanSeq(dyn: Dyn, s0: number[], C: number, horizonDays: number, burns: Burn[], retKm = 0): PlanResult & { now: number; Cs: number[] } {
   const H = horizonDays / TSTAR_DAYS;
-  const { pieces, out } = buildPieces(dyn, s0, C, H, burns);
+  const { pieces, out } = buildPieces(dyn, s0, C, H, burns, retKm);
   // the piece holding t = 0 is always reachable; walk outwards from it and stop at an impact
   const k0 = Math.max(0, pieces.findIndex((pc) => pc.lo <= 0 && 0 <= pc.hi));
   const rec = new Map<number, { back?: PropResult; fwd?: PropResult }>();
   let first = k0, last = k0, startImpact = 0, status: PropResult['status'] = 0, tEnd = H;
   const runPiece = (k: number, dirs: ('back' | 'fwd')[]) => {
     const pc = pieces[k], r = rec.get(k) ?? {};
-    if (dirs.includes('back') && pc.a > pc.lo) r.back = propagate([], { y0: pc.y, t0: pc.a, tEnd: pc.a - pc.lo, dir: -1, C: pc.C, record: true, hMax: 0.01, dyn });
-    if (dirs.includes('fwd') && pc.a < pc.hi) r.fwd = propagate([], { y0: pc.y, t0: pc.a, tEnd: pc.hi - pc.a, C: pc.C, record: true, hMax: 0.01, dyn });
+    if (dirs.includes('back') && pc.a > pc.lo) r.back = propagate([], { y0: pc.y, t0: pc.a, tEnd: pc.a - pc.lo, dir: -1, C: pc.C, record: true, hMax: 0.01, dyn, retKm });
+    if (dirs.includes('fwd') && pc.a < pc.hi) r.fwd = propagate([], { y0: pc.y, t0: pc.a, tEnd: pc.hi - pc.a, C: pc.C, record: true, hMax: 0.01, dyn, retKm });
     rec.set(k, r);
     return r;
   };
@@ -463,21 +463,21 @@ export function runPlanSeq(dyn: Dyn, s0: number[], C: number, horizonDays: numbe
 
 /** dv map for a burn in the sequential design: `prior` are the burns applied before it (in order). The state on the
  *  kept side at tDays comes from that plan; state(mag, alpha, beta) gives the changed side. */
-export function prepareDvMapSeq(dyn: Dyn, s0: number[], C: number, horizonDays: number, prior: Burn[], tDays: number, frame: DvFrame, side: BurnSide) {
+export function prepareDvMapSeq(dyn: Dyn, s0: number[], C: number, horizonDays: number, prior: Burn[], tDays: number, frame: DvFrame, side: BurnSide, retKm = 0) {
   const H = horizonDays / TSTAR_DAYS, tau = tDays / TSTAR_DAYS, tm = tau * dyn.tPerTau;
   if (!(tau > -H && tau < H) || Math.abs(tDays) < 1e-6) return null;
   const fut = side === 'future';
-  const { pieces } = buildPieces(dyn, s0, C, H, prior);
+  const { pieces } = buildPieces(dyn, s0, C, H, prior, retKm);
   const k = pieces.findIndex((pc) => (fut ? pc.lo < tau && tau <= pc.hi : pc.lo <= tau && tau < pc.hi));
   if (k < 0) return null;
   const pc = pieces[k];
-  const yb = propTo(dyn, pc.y, pc.a, tau, pc.C);
+  const yb = propTo(dyn, pc.y, pc.a, tau, pc.C, retKm);
   if (!yb) return null;
   const C0 = pc.C;
   // symbols already fixed between the section and a later burn (for matching your word)
   let prefix: number[] = [];
   if (fut && tau > 0) {
-    const pl = runPlanSeq(dyn, s0, C, horizonDays, prior);
+    const pl = runPlanSeq(dyn, s0, C, horizonDays, prior, retKm);
     let q0 = 0; for (let q = 0; q < pl.times.length; q++) if (pl.times[q] <= 0) q0 = q;
     prefix = pl.tokens.slice(q0).filter((_, q) => pl.times[q0 + q] <= tau);
   }

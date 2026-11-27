@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RegionView } from './RegionView';
 import { GraphView } from './GraphView';
-import { CSlider, Chip } from './widgets';
+import { CSlider, Chip, ReturnSel } from './widgets';
 import { ModelPanel, ModelQuick, modelOf, phaseText, useEpochInfo, type Perturb } from './ModelPanel';
 import { jdOf, buildModel, type PhaseOverride } from '../core/modelSetup';
 import { makeDyn } from '../core/models';
@@ -76,6 +76,7 @@ export function App() {
   const rawPiece = pieces[Math.min(pieceIdx, pieces.length - 1)] ?? null;
   // joined section: the piece plus its neighbours on the same boundary that lead into the same target from other regions
   const [joined, setJoined] = useState(true);
+  const [retKm, setRetKm] = useState(0); // Earth-return radius [km], 0 = off
   const jsec = useMemo(() => (rawPiece && word.length >= 2 ? joinedSection(rawPiece, src, tgt, C) : null), [rawPiece, src, tgt, C, word.length]);
   const joinOn = joined && !!jsec && jsec.parts.length > 1;
   const piece = joinOn ? jsec!.piece : rawPiece;
@@ -203,11 +204,19 @@ export function App() {
           ? 'This perturbation combination has no model. Open the Model menu to change it.'
           : `Ready: the section is ${NAMES[src]} → ${NAMES[tgt]} (green line)${p > 1 ? '; symbols before "now" are matched backward in time' : ''}. Tap a later symbol to move "now".${word[word.length - 1] === ID.EC || word[word.length - 1] === ID.MC ? ' The word ends with an impact, so nothing can follow it.' : ''}`;
 
+  // shared model box of screens 2-4, with the Earth-return radius
+  const controls = (
+    <div className="model-and-ret">
+      <ModelQuick p={perturb} set={setPerturb} epoch={epoch} setEpoch={setEpoch} ov={phaseOv} setOv={setPhaseOv} />
+      <ReturnSel km={retKm} setKm={setRetKm} />
+    </div>
+  );
+
   return (
     <div className="app">
       {splash && <Splash onStart={() => setSplash(false)} />}
       <header>
-        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.16.3 · by Seur Gi Jo</span></div>
+        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.16.4 · by Seur Gi Jo</span></div>
         <nav>
           <button className={showMission ? 'on' : ''} onClick={() => setShowMission((v) => !v)} title="load Artemis I/II or your own OEM / Horizons file">Missions{mission ? ` · ${mission.name}` : ''}</button>
           <button className={screen === 'word' ? 'on' : ''} onClick={() => setScreen('word')}>1 · Word</button>
@@ -251,7 +260,7 @@ export function App() {
           <MapScreen join={jsec && jsec.parts.length > 1 ? { piece: jsec.piece, parts: jsec.parts, on: joined, set: (b) => { setJoined(b); setWin(null); } } : null} C={C} user={userF} userB={userB} pieces={pieces} pieceIdx={pieceIdx} setPieceIdx={setPieceIdx} horizonDays={horizonDays} setHorizonDays={setHorizonDays} coarse={coarse} setCoarse={setCoarse}
             win={win} setWin={setWin} pick={pick} onPick={(p) => { setPick(p); setScreen('traj'); }}
             modelKind={model.kind!} modelName={model.name} jd={jd} phase={phase} ov={phaseOv}
-            modelControls={<ModelQuick p={perturb} set={setPerturb} epoch={epoch} setEpoch={setEpoch} ov={phaseOv} setOv={setPhaseOv} />}
+            modelControls={controls} retKm={retKm}
             slice={slice} setSlice={setSlice} onMapState={setMapView} marks={marks} />
         </main>
       )}
@@ -259,7 +268,7 @@ export function App() {
       {screen === 'traj' && pick && (
         <main className="full">
           <TrajScreen C={C} pick={pick} piece={piece!} horizonDays={horizonDays} user={userF3} userB={userB3} coarse={coarse} modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
-            modelControls={<ModelQuick p={perturb} set={setPerturb} epoch={epoch} setEpoch={setEpoch} ov={phaseOv} setOv={setPhaseOv} />}
+            modelControls={controls} retKm={retKm}
             slice={slice} setSlice={setSlice} setPick={setPick} mapView={mapView} overlay={ovNear}
             onZoomMap={(a, b) => { setWin({ p1a: pick.psi1 - a / 2, p1b: pick.psi1 + a / 2, p2a: pick.psi2 - b / 2, p2b: pick.psi2 + b / 2 }); setScreen('map'); }} />
         </main>
@@ -269,7 +278,7 @@ export function App() {
         <main className="full">
           <ManeuverScreen C={C} pick={pick} piece={piece!} horizonDays={horizonDays} setHorizonDays={setHorizonDays} user={userF3} userB={userB3} coarse={coarse}
             modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
-            modelControls={<ModelQuick p={perturb} set={setPerturb} epoch={epoch} setEpoch={setEpoch} ov={phaseOv} setOv={setPhaseOv} />}
+            modelControls={controls} retKm={retKm}
             slice={slice} burns={burns} setBurns={setBurns} overlay={ovNear} focus={focus} />
         </main>
       )}

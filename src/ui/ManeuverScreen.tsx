@@ -27,6 +27,7 @@ interface Props {
   overlay?: { x: number[]; y: number[] } | null;
   /** open the dv map at this burn (from the mission panel) */
   focus?: { id: number; nonce: number } | null;
+  retKm?: number; // Earth-return radius [km], 0 = off
 }
 
 const SEG_COL = ['#000000', '#1d4ed8', '#c2410c', '#15803d', '#7e22ce', '#be123c', '#0e7490'];
@@ -41,7 +42,7 @@ function NumField({ value, dec, onCommit, w = 96 }: { value: number; dec: number
     onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setTxt(value.toFixed(dec)); setEdit(false); } }} />;
 }
 
-export function ManeuverScreen({ C, pick, piece, horizonDays, setHorizonDays, user, userB, coarse, modelName, modelKind, jd, phase, modelControls, slice, burns, setBurns, ov, overlay, focus }: Props) {
+export function ManeuverScreen({ C, pick, piece, horizonDays, setHorizonDays, user, userB, coarse, modelName, modelKind, jd, phase, modelControls, slice, burns, setBurns, ov, overlay, focus, retKm = 0 }: Props) {
   const [dyn, setDyn] = useState<Dyn | null>(null);
   const [params, setParams] = useState<ModelParams | null>(null);
   useEffect(() => {
@@ -70,9 +71,9 @@ export function ManeuverScreen({ C, pick, piece, horizonDays, setHorizonDays, us
   void userB;
 
   const t0 = performance.now();
-  const plan = useMemo(() => (s0 && dyn ? runPlanSeq(dyn, s0, C, horizonDays, burns) : null), [s0, dyn, C, horizonDays, burns]);
+  const plan = useMemo(() => (s0 && dyn ? runPlanSeq(dyn, s0, C, horizonDays, burns, retKm) : null), [s0, dyn, C, horizonDays, burns, retKm]);
   const ms = performance.now() - t0;
-  const ghost = useMemo(() => (s0 && dyn ? runPlanSeq(dyn, s0, C, horizonDays, []) : null), [s0, dyn, C, horizonDays]);
+  const ghost = useMemo(() => (s0 && dyn ? runPlanSeq(dyn, s0, C, horizonDays, [], retKm) : null), [s0, dyn, C, horizonDays, retKm]);
   const selBurn = burns.find((b) => b.id === sel) ?? null;
 
   // focus a burn (from the mission panel): select it, show its dv map, move the time slider there
@@ -113,7 +114,7 @@ export function ManeuverScreen({ C, pick, piece, horizonDays, setHorizonDays, us
   const userLen = wordNames(user, coarse).length;
   let k0 = 0; for (let q = 0; q < plan.times.length; q++) if (plan.times[q] <= 0) k0 = q;
   const m = matchLength(plan.tokens.slice(k0), user, coarse);
-  const stop = (st: number) => (st === 1 ? 'Moon impact' : st === 2 ? 'Earth impact' : 'horizon');
+  const stop = (st: number) => (st === 1 ? 'Moon impact' : st === 2 ? 'Earth impact' : st === 4 ? 'Earth return ⊕' : 'horizon');
 
   const nextId = () => Math.max(0, ...burns.map((b) => b.id)) + 1;
   const upd = (id: number, f: (b: Burn) => Burn) => setBurns(burns.map((b) => (b.id === id ? f(b) : b)));
@@ -211,7 +212,7 @@ export function ManeuverScreen({ C, pick, piece, horizonDays, setHorizonDays, us
             <DvMap dyn={dyn} params={params} modelKey={modelKey} s0={s0} C={C} horizonDays={horizonDays}
               prior={mapPrior} tDays={mapT} frame={mapFrame} side={mapSide}
               current={selBurn && Math.abs(selBurn.tDays - mapT) < 1e-3 ? selBurn : null}
-              piece={piece} user={user} coarse={coarse} onSet={onMapSet}
+              piece={piece} user={user} coarse={coarse} onSet={onMapSet} retKm={retKm}
               focus={focus && selBurn && selBurn.id === focus.id ? { nonce: focus.nonce, mag: selBurn.mag, beta: selBurn.beta } : null} />
           </div>
         )}
@@ -309,6 +310,7 @@ export function ManeuverScreen({ C, pick, piece, horizonDays, setHorizonDays, us
                 </div>
               ))}
           {(plan.status === 1 || plan.status === 2) && <div className="tl"><span className="dim">impact ★</span></div>}
+          {plan.status === 4 && <div className="tl"><span className="ret-mark">⊕ Earth return</span></div>}
         </div>
         {anyOn && (
           <details><summary className="small">Word without the burns</summary>

@@ -14,6 +14,7 @@ export interface JobMsg {
   user: number[]; // forward part of the user word, from the section's source region (fine ids)
   userB: number[]; // backward part, reversed, also starting with the source region ([] = none)
   anySrc?: boolean; // joined section: the first symbol is whichever region the state starts in
+  retKm?: number; // Earth-return radius [km], 0 = off
   states: Float64Array; // 6*n section states (instantaneous units), or stride*n model states when t0 is set
   /** custom maps (dv map): states are model states at model time t0*tPerTau, each with its own C */
   t0?: number;
@@ -48,7 +49,9 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
   // stop once the paper class word is complete AND the user word is either
   // fully matched (plus one more symbol) or no longer matched; divergence is
   // tested in the coarse alphabet (implies fine divergence) so both stay exact
+  const retKm = m.retKm ?? 0;
   const stop = (tok: number[]) => {
+    if (retKm > 0) return false; // with an Earth-return radius every trajectory runs until it returns, hits or ends
     if (classEnd(tok) < 0) return false;
     const c = wordNames(tok, true);
     let k = Math.min(k0, c.length, userCoarse.length);
@@ -59,7 +62,7 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
   if (m.t0 !== undefined) {
     const st = m.stride!, maxSym = m.maxSym ?? 10;
     for (let k = 0; k < n; k++) {
-      const r = propagate([], { y0: states.subarray(st * k, st * k + st), t0: m.t0, tEnd: Math.abs(tEnd - m.t0), dir: tEnd >= m.t0 ? 1 : -1, C: m.Cs![k], dyn, stop: (tok) => tok.length > maxSym });
+      const r = propagate([], { y0: states.subarray(st * k, st * k + st), t0: m.t0, tEnd: Math.abs(tEnd - m.t0), dir: tEnd >= m.t0 ? 1 : -1, C: m.Cs![k], dyn, retKm, stop: (tok) => tok.length > maxSym });
       out.tokens.push(Int8Array.from(r.tokens)); out.times.push(Float32Array.from(r.times));
       out.status[k] = r.status; out.tEnd[k] = r.tEnd; out.btokens.push(new Int8Array());
     }
@@ -68,7 +71,7 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
   }
   for (let k = 0; k < n; k++) {
     const s = Array.from(states.subarray(6 * k, 6 * k + 6));
-    const r = propagate(s, { tEnd, C, stop, dyn });
+    const r = propagate(s, { tEnd, C, stop, dyn, retKm });
     out.tokens.push(Int8Array.from(r.tokens));
     out.times.push(Float32Array.from(r.times));
     out.status[k] = r.status;
@@ -82,7 +85,7 @@ self.onmessage = (ev: MessageEvent<InitMsg | JobMsg>) => {
         while (q < c.length && q < bc.length && c[q] === bc[q]) q++;
         return q < Math.min(c.length, bc.length) || wordNames(tok, false).length > bf.length;
       };
-      const b = propagate(s, { tEnd, C, stop: stopB, dyn, dir: -1 });
+      const b = propagate(s, { tEnd, C, stop: stopB, dyn, dir: -1, retKm });
       out.btokens.push(Int8Array.from(b.tokens));
       out.bstatus[k] = b.status;
     } else out.btokens.push(new Int8Array());

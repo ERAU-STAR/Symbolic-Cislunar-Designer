@@ -24,11 +24,12 @@ interface Props {
   current: { mag: number; alpha: number; beta: number } | null;
   piece: Piece; user: number[]; coarse: boolean;
   onSet: (mag: number, alpha: number, beta: number) => void;
+  retKm?: number; // Earth-return radius [km], 0 = off
   /** fit the map to an executed burn: (alpha, |dv|) axes, |dv| range covering it, beta fixed at its value */
   focus?: { nonce: number; mag: number; beta: number } | null;
 }
 
-export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays, frame, side: burnSide, current, piece, user, coarse, onSet, focus }: Props) {
+export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays, frame, side: burnSide, current, piece, user, coarse, onSet, focus, retKm = 0 }: Props) {
   const side0 = burnSide, backward = side0 === 'past';
   const [axes, setAxes] = useState<Axes>(keep.axes);
   const [magMax, setMagMax] = useState(keep.magMax);
@@ -56,8 +57,8 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
 
   // the map depends on the time, the frame and the other burns, not on the dv of the burn being designed
   const tq = +tDays.toFixed(3);
-  const prepKey = JSON.stringify([tq, frame, side0, prior.map((b) => [b.tDays, b.frame, b.mag, b.alpha, b.beta, sideOf(b), b.on]), s0, C, horizonDays]);
-  const prep = useMemo(() => prepareDvMapSeq(dyn, s0, C, horizonDays, prior, tq, frame, side0), [dyn, prepKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prepKey = JSON.stringify([tq, frame, side0, prior.map((b) => [b.tDays, b.frame, b.mag, b.alpha, b.beta, sideOf(b), b.on]), s0, C, horizonDays, retKm]);
+  const prep = useMemo(() => prepareDvMapSeq(dyn, s0, C, horizonDays, prior, tq, frame, side0, retKm), [dyn, prepKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const win: Window = axes === 'amag' ? { p1a: alphaW[0], p1b: alphaW[1], p2a: 0, p2b: magMax } : { p1a: alphaW[0], p1b: alphaW[1], p2a: betaW[0], p2b: betaW[1] };
   const preLen = prep ? wordNames(prep.prefix, false).length : 0;
 
@@ -71,7 +72,7 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
       const H = horizonDays / TSTAR_DAYS;
       const h = runMap({
         C, tEnd: backward ? -H : H, user, userB: [], piece, sopt: { z: 0, psi3: 0, kappa: 1, vscale: 1 }, axes: 'spsi', fixed: { s: 0, psi2: 0 },
-        win, base: 12, levels, model: params, modelKey,
+        win, base: 12, levels, model: params, modelKey, retKm,
         custom: {
           key: JSON.stringify([prepKey, axes, axes === 'amag' ? fb : fm]),
           state: (u, v) => (axes === 'amag' ? prep.state(v, u, fb) : prep.state(fm, u, v)),
@@ -91,6 +92,7 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
     const post = names.slice(Math.max(0, pre - 1));
     let w = backward ? '← ' + post.join(' ') : post.join(' ');
     if (status === 1 || status === 2) w += '*';
+    else if (status === 4) w += ' ⊕';
     else if (status === 3) w += ' …';
     else if (t.length && isLunar(t[t.length - 1])) w += ' (M at the end)';
     return w;

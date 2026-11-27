@@ -63,6 +63,8 @@ interface Props {
   marks?: { u: number; v: number; label: string; cur: boolean }[];
   /** neighbouring pieces of the same boundary that lead into the same target from other regions (null = none) */
   join?: { piece: Piece; parts: JoinPart[]; on: boolean; set: (b: boolean) => void } | null;
+  /** Earth-return radius [km], 0 = off */
+  retKm?: number;
 }
 
 /** canvas text with X_T-style subscripts */
@@ -80,7 +82,7 @@ function drawSym(g: CanvasRenderingContext2D, t: string, x: number, y: number) {
   }
 }
 
-export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null }: Props) {
+export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0 }: Props) {
   const [model, setModel] = useState<{ key: string; params: ModelParams } | null>(null);
   const [modelErr, setModelErr] = useState('');
   useEffect(() => {
@@ -191,7 +193,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       run.current?.cancel();
       t0.current = performance.now();
       if (!piece) return;
-      const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, axes, fixed: fx,
+      const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes, fixed: fx,
         sopt: axes === 'zpsi3' ? { ...sopt, z: 0, psi3: 0 } : sopt, win: W, base: RES[res].base, levels: RES[res].levels, model: model.params, modelKey: model.key }, (s, m) => {
         setState(s); setMsg(m); setTick((t) => t + 1);
       });
@@ -200,7 +202,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     }, 350);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), res, model, piece?.shape.id, piece?.sign, piece?.s0, piece?.s1, anySrc, JSON.stringify(sopt), axes, JSON.stringify(axes === 'zpsi3' ? fx : null)]);
+  }, [C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), res, model, piece?.shape.id, piece?.sign, piece?.s0, piece?.s1, anySrc, retKm, JSON.stringify(sopt), axes, JSON.stringify(axes === 'zpsi3' ? fx : null)]);
   useEffect(() => { setLayerIdx(Math.floor((vol.K - 1) / 2)); }, [vol.K]);
   // 3D volume: one adaptive 2D map per layer (each cached on the device like any map)
   useEffect(() => {
@@ -216,7 +218,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       for (const k of centreOut(vol.K)) {
         if (stop) return;
         q++;
-        const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, axes: 'spsi', fixed: fx, sopt: sectionOpts(modelKind, dyn, layerSlice(k)), win: W,
+        const h = runMap({ C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes: 'spsi', fixed: fx, sopt: sectionOpts(modelKind, dyn, layerSlice(k)), win: W,
           base: 12, levels: vol.levels, model: model.params, modelKey: model.key }, (st, m) => {
           if (stop) return;
           arr[k] = st; setLayers(arr.slice()); setTick((t) => t + 1);
@@ -234,7 +236,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     }, 350);
     return () => { stop = true; clearTimeout(id); run.current?.cancel(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [axes, C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), model, piece?.shape.id, piece?.sign, piece?.s0, piece?.s1, anySrc, JSON.stringify(vol), slice.mapping, dyn]);
+  }, [axes, C, horizonDays, JSON.stringify(user), JSON.stringify(userB), JSON.stringify(W), model, piece?.shape.id, piece?.sign, piece?.s0, piece?.s1, anySrc, retKm, JSON.stringify(vol), slice.mapping, dyn]);
   useEffect(() => () => run.current?.cancel(), []);
 
   // legend + image
@@ -572,6 +574,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
         )}
         <div className="dim small">
           Section: <Sym name={wordNames([src], false)[0]} /> → <Sym name={wordNames([tgt], false)[0]} /> across {piece.shape.label.split(' [')[0].replace(/^\S+ on the /, 'the ').replace(/^distance from Earth along the /, 'the ')}
+          {retKm > 0 ? ` · ⊕ = came back within ${retKm.toLocaleString('en-US')} km of the Earth (the trajectory ends there; every trajectory now runs to the horizon, so maps take longer)` : ''}
           {anySrc ? ' and its neighbours (each part starts in its own region; your word matches from the second symbol on)' : ''}
           {userB.length > 1 ? ' · past symbols are checked by backward propagation over the same horizon' : ''}.
           Tap a point to open its trajectory. Coarse points first, then only where neighbours differ.

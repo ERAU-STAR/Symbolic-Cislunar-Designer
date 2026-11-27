@@ -17,6 +17,7 @@ interface Props {
   C: number; pick: Pick; piece: Piece; horizonDays: number; user: number[]; userB: number[]; coarse: boolean;
   modelName: string; modelKind: ModelKind; jd: number; phase: string; modelControls?: ReactNode;
   slice: Slice; setSlice: (s: Slice) => void; setPick: (p: Pick) => void; mapView: MapView | null;
+  retKm?: number; // Earth-return radius [km], 0 = off
   onZoomMap: (span1: number, span2: number) => void;
   ov?: PhaseOverride | null;
   overlay?: { x: number[]; y: number[] } | null;
@@ -34,7 +35,7 @@ export function display(tokens: number[], times: number[], coarse: boolean) {
 
 const keepFrame = { f: 'rot' as 'rot' | 'side' | 'inertial' | '3d' };
 
-export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, modelName, modelKind, jd, phase, modelControls, slice, setSlice, setPick, mapView, onZoomMap, ov, overlay }: Props) {
+export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, modelName, modelKind, jd, phase, modelControls, slice, setSlice, setPick, mapView, onZoomMap, ov, overlay, retKm = 0 }: Props) {
   const [dyn, setDyn] = useState<Dyn | null>(null);
   const sopt = useMemo(() => sectionOpts(modelKind, dyn, slice), [modelKind, dyn, slice]);
   const s0 = useMemo(() => sectionStateOn(piece, pick.psi1, pick.psi2, C, sopt), [pick, C, piece, sopt]);
@@ -47,8 +48,8 @@ export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, m
   const hasPast = userB.length > 1;
   const [showPast, setShowPast] = useState(hasPast);
   const tEnd = horizonDays / TSTAR_DAYS;
-  const r = useMemo(() => (s0 && dyn ? propagate(s0, { tEnd, C, record: true, hMax: 0.01, dyn }) : null), [s0, tEnd, C, dyn]);
-  const rb = useMemo(() => (s0 && dyn && showPast ? propagate(s0, { tEnd, C, record: true, hMax: 0.01, dyn, dir: -1 }) : null), [s0, tEnd, C, dyn, showPast]);
+  const r = useMemo(() => (s0 && dyn ? propagate(s0, { tEnd, C, record: true, hMax: 0.01, dyn, retKm }) : null), [s0, tEnd, C, dyn, retKm]);
+  const rb = useMemo(() => (s0 && dyn && showPast ? propagate(s0, { tEnd, C, record: true, hMax: 0.01, dyn, dir: -1, retKm }) : null), [s0, tEnd, C, dyn, showPast, retKm]);
   const [frac, setFrac] = useState(1);
   const [frame, setFrameS] = useState<'rot' | 'side' | 'inertial' | '3d'>(keepFrame.f);
   const setFrame = (f: typeof frame) => { keepFrame.f = f; setFrameS(f); };
@@ -81,7 +82,7 @@ export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, m
   // timeline: past tokens (oldest first, without the shared source region) then the future
   const past = Bd.names.slice(1).map((nm, q) => ({ nm, t: Bd.t[q + 1], id: Bd.ids[q + 1], ok: q + 1 < mb })).reverse();
   const fut = F.names.map((nm, q) => ({ nm, t: F.t[q], id: F.ids[q], ok: q < m }));
-  const stop = (st: number) => (st === 1 ? 'Moon impact' : st === 2 ? 'Earth impact' : 'horizon');
+  const stop = (st: number) => (st === 1 ? 'Moon impact' : st === 2 ? 'Earth impact' : st === 4 ? `Earth return ⊕ (within ${retKm.toLocaleString('en-US')} km)` : 'horizon');
   const sLabel = piece.shape.unit === 'deg' ? `ψ₁ = ${pick.psi1.toFixed(3)}°` : `s = ${pick.psi1.toFixed(4)}`;
   const icData = () => {
     return {
@@ -155,6 +156,7 @@ export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, m
             </div>
           ))}
           {(r.status === 1 || r.status === 2) && <div className="tl"><span className="dim">impact ★</span></div>}
+          {r.status === 4 && <div className="tl"><span className="ret-mark">⊕ Earth return</span></div>}
         </div>
         <div className="row">
           <button onClick={exportIC}>Download initial state (JSON)</button>
