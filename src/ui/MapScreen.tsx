@@ -6,7 +6,7 @@ import { NAMES } from '../core/symbols';
 import { cacheClear } from '../core/cache';
 import { buildLegend, OTHER, type Mode, type Scheme } from './palette';
 import { classWord, wordNames as names2 } from '../core/words';
-import { Sym } from './widgets';
+import { Sym, ColourBar, type Colour } from './widgets';
 import { wordNames } from '../core/words';
 import { buildModel, ovKey, type PhaseOverride } from '../core/modelSetup';
 import { makeDyn, type ModelKind, type ModelParams } from '../core/models';
@@ -23,7 +23,7 @@ const ZPSI0: Window = { p1a: -0.03, p1b: 0.03, p2a: -15, p2b: 15 };
 type Axes = 'spsi' | 'zpsi3' | 'vol';
 interface VolOpts { stack: 'psi3' | 'z'; a: number; b: number; K: number; other: number; levels: number }
 const VOL0: Record<'psi3' | 'z', [number, number]> = { psi3: [-15, 15], z: [-0.03, 0.03] };
-const keep = { mode: 'match' as Mode, axes: 'spsi' as Axes, maxClasses: 15, depth: 0, zW: null as Window | null, scheme: 'distinct' as Scheme, lines: true,
+const keep = { axes: 'spsi' as Axes, zW: null as Window | null, lines: true,
   vol: { stack: 'psi3', a: -15, b: 15, K: 13, other: 0, levels: 2 } as VolOpts };
 /** layer order: middle first, then outwards, so the picture fills in usefully */
 const centreOut = (K: number) => Array.from({ length: K }, (_, q) => q).sort((a, b) => Math.abs(a - (K - 1) / 2) - Math.abs(b - (K - 1) / 2) || a - b);
@@ -65,6 +65,9 @@ interface Props {
   join?: { piece: Piece; parts: JoinPart[]; on: boolean; set: (b: boolean) => void } | null;
   /** Earth-return radius [km], 0 = off */
   retKm?: number;
+  /** colour setting shared with the perturbation screen */
+  colour: Colour;
+  setColour: (c: Colour) => void;
 }
 
 /** canvas text with X_T-style subscripts */
@@ -82,7 +85,7 @@ function drawSym(g: CanvasRenderingContext2D, t: string, x: number, y: number) {
   }
 }
 
-export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0 }: Props) {
+export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0, colour, setColour }: Props) {
   const [model, setModel] = useState<{ key: string; params: ModelParams } | null>(null);
   const [modelErr, setModelErr] = useState('');
   useEffect(() => {
@@ -156,9 +159,8 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     else { [a2, b2] = fit(a2, b2, -90, 90); }
     pushW(winOf(a1, b1, a2, b2));
   };
-  const [maxClasses, setMaxClasses] = useState(keep.maxClasses);
-  const [depth, setDepth] = useState(keep.depth);
-  const [scheme, setScheme] = useState<Scheme>(keep.scheme === 'branch' ? 'distinct' : keep.scheme);
+  const maxClasses = colour.max, depth = colour.depth;
+  const scheme: Scheme = colour.by === 'ending' ? 'ending' : 'distinct';
   const [lines, setLines] = useState(keep.lines);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [hover, setHover] = useState('');
@@ -176,14 +178,14 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     const [p1a, p1b] = fix(u0, u1), [p2a, p2b] = fix(v0, v1);
     return { p1a, p1b, p2a, p2b };
   };
-  const [mode, setMode] = useState<Mode>(keep.mode);
+  const mode: Mode = colour.by === 'match' ? 'match' : 'classes';
   const [res, setRes] = useState<ResKey>('standard');
   const [state0, setState] = useState<MapState | null>(null);
   const state = axes === 'vol' ? layers[Math.min(layerIdx, layers.length - 1)] ?? null : state0;
   const [msg, setMsg] = useState('');
   const [tick, setTick] = useState(0);
   const [zoomMode, setZoomMode] = useState(false);
-  useEffect(() => { Object.assign(keep, { mode, axes, maxClasses, depth, zW, vol, scheme, lines }); }, [mode, axes, maxClasses, depth, zW, vol, scheme, lines]);
+  useEffect(() => { Object.assign(keep, { axes, zW, vol, lines }); }, [axes, zW, vol, lines]);
   const run = useRef<RunHandle | null>(null);
   const t0 = useRef(0);
 
@@ -454,16 +456,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
           <span>{modelErr ? `Model data error: ${modelErr}` : !model ? 'loading model data…' : msg || 'starting…'}</span>
           {sts.length > 0 && <span className="dim"> · {sts.reduce((t, st) => t + st.computed, 0)} of {total} points propagated · {workerCount()} threads</span>}
         </div>
-        <div className="row">
-          <div className="seg">
-            <button className={mode === 'match' ? 'on' : ''} onClick={() => setMode('match')}>Your word</button>
-            <button className={mode === 'classes' ? 'on' : ''} onClick={() => setMode('classes')}>All classes</button>
-          </div>
-          <div className="seg">
-            <button className={!coarse ? 'on' : ''} onClick={() => setCoarse(false)}>M<sub>T1</sub>/M<sub>B1</sub></button>
-            <button className={coarse ? 'on' : ''} onClick={() => setCoarse(true)}>M<sub>1</sub>/M<sub>2</sub></button>
-          </div>
-        </div>
+        <ColourBar c={colour} set={setColour} coarse={coarse} setCoarse={setCoarse} />
         <div className="slice-box">
           <div className="row"><b>3D</b>
             <div className="seg">
@@ -579,25 +572,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
           {userB.length > 1 ? ' · past symbols are checked by backward propagation over the same horizon' : ''}.
           Tap a point to open its trajectory. Coarse points first, then only where neighbours differ.
         </div>
-        {mode === 'classes' && (
-          <div className="row small legend-opts">
-            <div className="seg" title="Distinct: most different colours; By ending: colour family of the last symbol">
-              {([['distinct', 'Distinct'], ['ending', 'By ending']] as [Scheme, string][]).map(([k, t]) => (
-                <button key={k} className={scheme === k ? 'on' : ''} onClick={() => setScheme(k)}>{t}</button>
-              ))}
-            </div>
-            <label>colours for
-              <select value={maxClasses} onChange={(e) => setMaxClasses(+e.target.value)}>
-                {[10, 15, 30, 60, 1000].map((v) => <option key={v} value={v}>{v === 1000 ? 'all' : v} classes</option>)}
-              </select>
-            </label>
-            <label>group by
-              <select value={depth} onChange={(e) => setDepth(+e.target.value)}>
-                {[0, 3, 4, 5, 6, 8, 10].map((v) => <option key={v} value={v}>{v ? `first ${v} symbols` : 'whole word'}</option>)}
-              </select>
-            </label>
-          </div>
-        )}
+
         <div className="row small">
           <label className="switch"><input type="checkbox" checked={lines} onChange={(e) => setLines(e.target.checked)} /> class boundary lines</label>
         </div>

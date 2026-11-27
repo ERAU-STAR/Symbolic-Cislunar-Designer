@@ -3,14 +3,18 @@
 // panel, the share of the section that keeps its class, the area of the main classes, and a point inspector.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { runMap, displayIndex, type MapState, type PointResult, type RunHandle } from '../core/mapEngine';
+import { propagate } from '../core/cr3bp';
+import { sectionStateOn } from '../core/boundary';
 import { pieceWindow, type Piece, type Window } from '../core/boundary';
 import { TSTAR_DAYS } from '../core/constants';
-import { buildModel, ovKey, MODEL_LABEL, type PhaseOverride } from '../core/modelSetup';
-import { makeDyn, type ModelKind } from '../core/models';
+import { buildModel, ovKey, epochInfo, MODEL_LABEL, type PhaseOverride, type EpochInfo } from '../core/modelSetup';
+import { makeDyn, type ModelKind, type ModelParams } from '../core/models';
 import { sectionOpts, type Slice } from '../core/icmap';
 import { classWord } from '../core/words';
 import { buildLegend, type Legend } from './palette';
-import { Sym } from './widgets';
+import { Sym, ColourBar, type Colour } from './widgets';
+import { RegionView, FULL_VIEW } from './RegionView';
+import { phaseText } from './ModelPanel';
 import type { Pick } from './MapScreen';
 
 type Axis = 'model' | 'epoch' | 'psi3' | 'z';
@@ -24,12 +28,16 @@ interface Props {
   C: number; user: number[]; userB: number[]; piece: Piece; win: Window | null; slice: Slice; horizonDays: number;
   retKm: number; coarse: boolean; anySrc: boolean; srcAlias?: string;
   modelKind: ModelKind; jd: number; ov?: PhaseOverride | null;
-  onPick: (p: Pick) => void;
+  pick: Pick | null;
+  colour: Colour; setColour: (c: Colour) => void; setCoarse: (b: boolean) => void;
+  /** apply a point (and optionally the panel's model, epoch and slice) to the other screens */
+  onApply: (p: Pick, panel?: { kind: ModelKind; jd: number; slice: Slice }) => void;
 }
 interface Panel { label: string; kind: ModelKind; jd: number; slice: Slice; value: number | string }
 const isoDay = (jd: number) => new Date((jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' ');
 
-export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, onPick }: Props) {
+export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, pick, colour, setColour, setCoarse, onApply }: Props) {
+  const mode = colour.by === 'match' ? 'match' as const : 'classes' as const, scheme = colour.by === 'ending' ? 'ending' as const : 'distinct' as const;
   const [axis, setAxisS] = useState<Axis>(keep.axis);
   const [kinds, setKinds] = useState<ModelKind[]>(keep.kinds);
   const [vals, setVals] = useState(keep.vals);
@@ -62,10 +70,11 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   const cur = useRef<RunHandle | null>(null);
   const runKey = JSON.stringify([panels.map((p) => [p.kind, p.jd, p.slice]), C, user, userB, piece.shape.id, piece.s0, piece.s1, piece.sign, W, horizonDays, retKm, anySrc, res, ovKey(ov)]);
   const [ranKey, setRanKey] = useState('');
+  const paramsRef = useRef<(ModelParams | null)[]>([]);
   const compute = async () => {
     const id = ++runId.current;
     cur.current?.cancel();
-    setStates(panels.map(() => null)); setErrs({}); setRanKey(runKey);
+    setStates(panels.map(() => null)); setErrs({}); setRanKey(runKey); paramsRef.current = panels.map(() => null);
     const out: (MapState | null)[] = panels.map(() => null);
     for (let k = 0; k < panels.length; k++) {
       if (id !== runId.current) return;
@@ -73,7 +82,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
       setMsg(`panel ${k + 1} of ${panels.length} (${pn.label}): loading the model…`);
       try {
         const params = await buildModel(pn.kind, pn.jd, horizonDays, pn.kind === 'hfem' ? null : ov);
-        const dyn = makeDyn(params);
+        const dyn = makeDyn(params); paramsRef.current[k] = params;
         const mkey = pn.kind === 'cr3bp' ? 'cr3bp' : `${pn.kind}@${pn.jd.toFixed(5)}@h${horizonDays}${pn.kind !== 'hfem' ? ovKey(ov) : ''}`;
         const h = runMap({
           C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes: 'spsi', fixed: { s: 0, psi2: 0 },
@@ -98,8 +107,8 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
       const r = st.res.get(k); if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
     }
     if (!counts.size) return null;
-    return buildLegend([...counts.keys()], counts, 'classes', coarse, user, userB, { maxClasses: 15, depth: 0, highlight: null, scheme: 'distinct', anySrc, srcAlias });
-  }, [states, tick, coarse, anySrc, srcAlias]); // eslint-disable-line react-hooks/exhaustive-deps
+    return buildLegend([...counts.keys()], counts, mode, coarse, user, userB, { maxClasses: colour.max, depth: colour.depth, highlight: null, scheme, anySrc, srcAlias });
+  }, [states, tick, coarse, anySrc, srcAlias, mode, scheme, colour.max, colour.depth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // per-cell class keys, the share that keeps the reference class, and class areas
   const stats = useMemo(() => {
@@ -124,7 +133,8 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   }, [legend, states, ref, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // point inspector
-  const [probe, setProbe] = useState<{ u: number; v: number } | null>(null);
+  const [probe, setProbe] = useState<{ u: number; v: number; k: number } | null>(null);
+  const [applied, setApplied] = useState('');
   const probeRows = useMemo(() => {
     if (!probe) return [];
     return states.map((st) => {
@@ -161,9 +171,10 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         const off = new OffscreenCanvas(n, n); off.getContext('2d')!.putImageData(img, 0, 0);
         g.imageSmoothingEnabled = false; g.drawImage(off, 0, 0, S, S);
       }
-      if (probe) {
-        const x = ((probe.u - W.p1a) / (W.p1b - W.p1a)) * S, y = S - ((probe.v - W.p2a) / (W.p2b - W.p2a)) * S;
-        g.fillStyle = '#f59e0b'; g.strokeStyle = '#000'; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); g.stroke();
+      const mk = probe ?? (pick ? { u: pick.psi1, v: pick.psi2 } : null);
+      if (mk) {
+        const x = ((mk.u - W.p1a) / (W.p1b - W.p1a)) * S, y = S - ((mk.v - W.p2a) / (W.p2b - W.p2a)) * S;
+        g.fillStyle = probe ? '#f59e0b' : '#ffffff'; g.strokeStyle = '#000'; g.lineWidth = 1.2; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); g.stroke();
       }
       g.strokeStyle = k === ref ? '#0f172a' : '#94a3b8'; g.lineWidth = k === ref ? 3 : 1; g.strokeRect(0.5, 0.5, S - 1, S - 1);
     });
@@ -171,7 +182,41 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   const clickPanel = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const r = (e.target as HTMLCanvasElement).getBoundingClientRect();
     const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-    setProbe({ u: W.p1a + fx * (W.p1b - W.p1a), v: W.p2a + (1 - fy) * (W.p2b - W.p2a) });
+    const k = canvases.current.indexOf(e.target as HTMLCanvasElement);
+    setProbe({ u: W.p1a + fx * (W.p1b - W.p1a), v: W.p2a + (1 - fy) * (W.p2b - W.p2a), k: Math.max(0, k) });
+  };
+  // the trajectories of the probed point in every panel (forward over the horizon), drawn together
+  const PCOL = ['#111827', '#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#65a30d', '#4f46e5', '#b45309', '#0f766e'];
+  const trajs = useMemo(() => {
+    if (!probe) return null;
+    return panels.map((pn, k) => {
+      const params = paramsRef.current[k]; if (!params) return null;
+      const dyn = makeDyn(params);
+      const s0 = sectionStateOn(piece, probe.u, probe.v, C, sectionOpts(pn.kind, dyn, pn.slice));
+      if (!s0) return null;
+      const r = propagate(s0, { tEnd: horizonDays / TSTAR_DAYS, C, dyn, record: true, hMax: 0.01, retKm });
+      return { x: r.P!.map((q) => q[0]), y: r.P!.map((q) => q[1]), color: PCOL[k % PCOL.length], days: r.tEnd * TSTAR_DAYS, status: r.status };
+    });
+  }, [probe, panels, piece, C, horizonDays, retKm, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // phase angles of every panel's model at its epoch (hand-set phases win for the non-ephemeris models)
+  const [phases, setPhases] = useState<Record<string, EpochInfo>>({});
+  useEffect(() => {
+    let live = true;
+    const need = [...new Set(panels.map((p) => p.jd))].filter((j) => !phases[j.toFixed(6)]);
+    Promise.all(need.map((j) => epochInfo(j).then((E) => [j, E] as const).catch(() => null))).then((rs) => {
+      if (!live) return;
+      const add: Record<string, EpochInfo> = {};
+      for (const r of rs) if (r) add[r[0].toFixed(6)] = r[1];
+      if (Object.keys(add).length) setPhases((x) => ({ ...x, ...add }));
+    });
+    return () => { live = false; };
+  }, [panels]); // eslint-disable-line react-hooks/exhaustive-deps
+  const phaseOf = (pn: Panel) => {
+    if (pn.kind === 'cr3bp') return 'autonomous';
+    const E = phases[pn.jd.toFixed(6)]; if (!E) return '';
+    const Ee = ov && pn.kind !== 'hfem' ? { ...E, ...ov } : E;
+    return phaseText(pn.kind, Ee as EpochInfo).replace(/theta(\d)/g, 'θ$1') + (ov && pn.kind !== 'hfem' ? ' (set by hand)' : '');
   };
 
   // exports
@@ -216,6 +261,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
                 <b>{pn.label}</b>
                 {k === ref ? <span className="dim"> · reference</span> : stats?.same[k] != null && <span className="dim"> · {stats.same[k]!.toFixed(1)} % same</span>}
                 {axis === 'epoch' && <div className="dim">{isoDay(pn.jd)} TDB</div>}
+                {phaseOf(pn) && <div className="dim">{phaseOf(pn)}</div>}
               </div>
               <canvas ref={(el) => { canvases.current[k] = el; }} style={{ width: S, height: S, cursor: 'crosshair' }} onClick={clickPanel} />
               {errs[k] && <div className="badtxt small">{errs[k]}</div>}
@@ -233,6 +279,22 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
           </div>
         )}
         {view === 'diff' && <div className="small"><span className="sw inl" style={{ background: 'rgb(214,219,226)' }} /> same class as the reference · <span className="sw inl" style={{ background: 'rgb(220,38,38)' }} /> different class</div>}
+        {probe && trajs && (
+          <div className="cmp-traj">
+            <div className="small"><b>Trajectories of the point</b> (rotating frame, forward over the horizon; the dot is the end)</div>
+            <div className="cmp-traj-row">
+              <div className="cmp-traj-view">
+                <RegionView C={C} multi={trajs.filter(Boolean).map((t) => ({ x: t!.x, y: t!.y, color: t!.color }))} initialView={FULL_VIEW} />
+              </div>
+              <div className="cmp-traj-key small">
+                {panels.map((pn, k) => trajs[k] && (
+                  <div key={k}><span className="sw inl" style={{ background: trajs[k]!.color }} /><b>{pn.label}</b>
+                    <span className="dim"> · {trajs[k]!.status === 1 ? 'Moon impact' : trajs[k]!.status === 2 ? 'Earth impact' : trajs[k]!.status === 4 ? 'Earth return ⊕' : 'horizon'} at {trajs[k]!.days.toFixed(1)} d</span></div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
       <div className="cmp-side">
         <b>Perturbation analysis</b>
@@ -258,6 +320,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
             {axis === 'epoch' && kind === 'cr3bp' && <div className="warn small">The CR3BP has no epoch: every panel is the same.</div>}
           </>
         )}
+        <ColourBar c={colour} set={setColour} coarse={coarse} setCoarse={setCoarse} />
         <div className="row small">
           <span>Resolution</span>
           <div className="seg">{(Object.keys(RES) as (keyof typeof RES)[]).map((r) => <button key={r} className={res === r ? 'on' : ''} onClick={() => setRes(r)}>{RES[r].label}</button>)}</div>
@@ -274,7 +337,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         {stats && (
           <>
             <div className="small"><b>Same class as the reference</b> ({panels[ref]?.label})</div>
-            <svg className="cmp-bars" viewBox={`0 0 ${Math.max(1, panels.length) * 60 + 30} 130`} width="100%">
+            <svg className="cmp-bars" viewBox={`0 0 ${Math.max(1, panels.length) * 60 + 30} 130`} style={{ width: "100%", height: 140 }} preserveAspectRatio="xMinYMid meet">
               {[0, 50, 100].map((v) => <g key={v}><line x1={26} x2={panels.length * 60 + 30} y1={110 - v} y2={110 - v} stroke="#e2e8f0" /><text x={22} y={114 - v} fontSize={10} textAnchor="end" fill="#64748b">{v}</text></g>)}
               {panels.map((pn, k) => {
                 const v = stats.same[k];
@@ -311,11 +374,16 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
           </>
         )}
 
+        {applied && !probe && <div className="ok small">✓ {applied}</div>}
         {probe && (
           <div className="cmp-probe">
-            <div className="small"><b>Point</b> ψ₁ = {probe.u.toFixed(3)}, ψ₂ = {probe.v.toFixed(3)}
-              <button className="link small" onClick={() => onPick({ psi1: probe.u, psi2: probe.v })}>open in screen 3</button>
+            <div className="small"><b>Point</b> ψ₁ = {probe.u.toFixed(4)}, ψ₂ = {probe.v.toFixed(4)} <span className="dim">(clicked in {panels[probe.k]?.label})</span>
               <button className="link small" onClick={() => setProbe(null)}>clear</button></div>
+            <div className="row">
+              <button className="primary" onClick={() => { onApply({ psi1: probe.u, psi2: probe.v }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} is now the point of the symbolic map, the trajectory and the maneuvers.`); setProbe(null); }} title="the symbolic map, the trajectory and the maneuver screens use this point (model and epoch unchanged)">✓ Apply this point</button>
+              {panels[probe.k] && <button onClick={() => { const pn = panels[probe.k]; onApply({ psi1: probe.u, psi2: probe.v }, { kind: pn.kind, jd: pn.jd, slice: pn.slice }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} with ${pn.label} is now used by the other screens.`); setProbe(null); }}
+                title="also switch the model, epoch and z / ψ₃ to the panel's">Apply with {panels[probe.k].label}</button>}
+            </div>
             <table className="small"><tbody>
               {panels.map((pn, k) => (
                 <tr key={k}><td><b>{pn.label}</b></td>

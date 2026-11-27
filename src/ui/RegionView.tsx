@@ -22,6 +22,8 @@ interface Props {
   initialView?: View;
   /** reference curve (e.g. a real mission), drawn in purple under the trajectory */
   overlay?: { x: number[]; y: number[] } | null;
+  /** several trajectories at once (perturbation screen), each in its own colour */
+  multi?: { x: number[]; y: number[]; color: string }[] | null;
 }
 
 /** fit the requested view to the canvas aspect ratio (equal axes) */
@@ -33,7 +35,7 @@ function fitView(v: View, w: number, h: number): View {
   return { x0: cx - sx / 2, x1: cx + sx / 2, y0: cy - sy / 2, y1: cy + sy / 2 };
 }
 
-export function RegionView({ C, word = [], allowed = null, onPick, traj = null, marker = null, initialView = FULL_VIEW, section = null, overlay = null }: Props) {
+export function RegionView({ C, word = [], allowed = null, onPick, traj = null, marker = null, initialView = FULL_VIEW, section = null, overlay = null, multi = null }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 600, h: 450 });
@@ -186,6 +188,13 @@ export function RegionView({ C, word = [], allowed = null, onPick, traj = null, 
       }
       g.stroke(); g.lineWidth = 1;
     }
+    if (multi) for (const m of multi) {
+      if (m.x.length < 2) continue;
+      g.strokeStyle = m.color; g.lineWidth = 1.5; g.beginPath();
+      m.x.forEach((x, q) => (q ? g.lineTo(X(x), Y(m.y[q])) : g.moveTo(X(x), Y(m.y[q])))); g.stroke();
+      g.fillStyle = m.color; g.beginPath(); g.arc(X(m.x[m.x.length - 1]), Y(m.y[m.y.length - 1]), 3.5, 0, 7); g.fill();
+      g.lineWidth = 1;
+    }
     // trajectory overlay: past (grey dashed) before the section point, future solid
     if (traj && traj.x.length > 1) {
       const k0 = Math.min(traj.start ?? 0, traj.x.length - 1);
@@ -213,7 +222,7 @@ export function RegionView({ C, word = [], allowed = null, onPick, traj = null, 
     if (marker) {
       g.fillStyle = '#f59e0b'; g.strokeStyle = '#000'; g.beginPath(); g.arc(X(marker[0]), Y(marker[1]), 5.5, 0, 7); g.fill(); g.stroke();
     }
-  }, [raster, size, fitted, word, allowed, traj, marker, C, section, overlay]);
+  }, [raster, size, fitted, word, allowed, traj, marker, C, section, overlay, multi]);
 
   // interaction: drag = pan, wheel/pinch = zoom, tap = pick
   const ptrs = useRef(new Map<number, { x: number; y: number }>());

@@ -147,14 +147,16 @@ Here you see which initial conditions on the section realise the word.
   - the default map is (ψ₁ or s, ψ₂);
   - a *slice* fixes z and ψ₃ for a spatial (3D) section;
   - the (z, ψ₃) map fixes the section point and varies height and out-of-plane angle.
-- **Colouring**:
-  - **Your word**: the number of symbols of your word that the trajectory realises, before and after the
-    section.
-  - **All classes**: the class of word that each point produces, over a horizon you choose.
-    - Colour schemes: *Distinct* (default) or *By ending* (grouped by the family of the last symbol).
-    - Thin class-boundary lines can be shown.
-    - A class keeps its colour for the whole session, so maps from different models or epochs compare
-      directly.
+- **Colour by** (one setting, shared with screen 3):
+  - **your word**: the number of symbols of your word that the trajectory realises, before and after the
+    section;
+  - **class**: the class of word that each point produces, each class its own, most different colour;
+  - **class by ending**: the same classes, coloured by where they end (E red, E_C* dark red, M grey or blue,
+    X yellow, ⊕ green);
+  - for the class colours: how many classes get their own colour, and whether to group them by the first n
+    symbols; the lunar alphabet (fine M_T1 / M_B1 or the paper's M_1 / M_2) sits next to it.
+  - A class keeps its colour for the whole session, so maps from different models or epochs compare
+    directly. Thin class-boundary lines can be shown.
 - **Adaptive refinement**:
   - The map is computed on a coarse grid first.
   - Only the blocks whose corners give different words are refined, level by level, so boundaries are sharp
@@ -173,9 +175,38 @@ Here you see which initial conditions on the section realise the word.
   - click a voxel to open its trajectory.
 - **Missions**: when a mission is loaded, its crossings of the current section edge are drawn as purple
   diamonds. Hover over one for its date and C.
-- Click any point on the map to open its trajectory on screen 3.
+- Click any point on the map to open its trajectory on screen 4.
 
-### 3 · Trajectory
+### 3 · Perturbations
+Here you see how the symbolic map of screen 2 changes with the dynamical model, the epoch, the out-of-plane
+angle ψ₃ or the height z.
+- **Compare**: choose one axis.
+  - **models**: any of the six models at the current epoch.
+  - **epochs**: one model at offsets in days from the epoch (default −14 … +14 d).
+  - **ψ₃** or **z**: one model at the listed values.
+- **Panels**: the same section, C, word, window, horizon and Earth-return radius as screen 2, at 97 × 97 or
+  193 × 193. They are computed one after the other and kept in the device cache. A class has the same colour in
+  every panel.
+- **Reference and differences**: the reference panel (CR3BP, or the value 0, or any panel you choose) is
+  outlined. "difference" colours each cell red where its class differs from the reference, grey where it is the
+  same.
+- **Numbers**:
+  - a bar chart of the share of the accessible section that keeps the reference class;
+  - a table of the area of the reference panel's main classes in every panel.
+- **Colours**: the same "Colour by" setting as screen 2 (your word, class, class by ending).
+- **Phases**: each panel shows its model's phase angles at its epoch (f₀, θ₁, θ₂, θ₃), so an epoch comparison
+  shows how the geometry moves.
+- **Point inspector**: click any panel. It lists the word of that point in every panel and draws the
+  trajectories of all panels together in the rotating frame, each in its own colour, with how each one ends.
+  - **✓ Apply this point** makes it the point of the symbolic map, the trajectory and the maneuver screens.
+  - **Apply with \<panel\>** also switches the model, the epoch and z / ψ₃ to that panel's.
+- **Export**: the panels with their titles and legend as a PNG, and the numbers as a CSV.
+
+Example (Fig. 12 window, C = 3.1666, 97 × 97): share of the section with the same class as the CR3BP —
+HR4BP 75 %, QHR4BP-i 73 %, ER3BP 37 %, QHR4BP-e 38 %, HFEM 38 %. The lunar eccentricity dominates and the Sun
+is a smaller correction.
+
+### 4 · Trajectory
 Here you look at the trajectory and adjust it.
 - **Views**:
   - **Rotating**: the trajectory over the partition.
@@ -197,8 +228,8 @@ Here you look at the trajectory and adjust it.
   The trajectory updates live.
 - **Export**: the initial condition (section coordinates, model state, model, epoch) can be exported.
 
-### 4 · Maneuvers
-Here you add impulsive burns to the trajectory from screen 3 and see how they change the word.
+### 5 · Maneuvers
+Here you add impulsive burns to the trajectory from screen 4 and see how they change the word.
 - **Burns**:
   - each burn has a time in days from the section crossing, from −horizon to +horizon;
   - a magnitude |Δv| in m/s;
@@ -238,34 +269,10 @@ Here you add impulsive burns to the trajectory from screen 3 and see how they ch
 - **Export**: the plan as JSON (order, side, burn times, Δv in the chosen frame, rotating and inertial components,
   model states and C before and after each burn).
 
-### 5 · Perturbations
-Here you see how the symbolic map of screen 2 changes with the dynamical model, the epoch, the out-of-plane
-angle ψ₃ or the height z.
-- **Compare**: choose one axis.
-  - **models**: any of the six models at the current epoch.
-  - **epochs**: one model at offsets in days from the epoch (default −14 … +14 d).
-  - **ψ₃** or **z**: one model at the listed values.
-- **Panels**: the same section, C, word, window, horizon and Earth-return radius as screen 2, at 97 × 97 or
-  193 × 193. They are computed one after the other and kept in the device cache. A class has the same colour in
-  every panel.
-- **Reference and differences**: the reference panel (CR3BP, or the value 0, or any panel you choose) is
-  outlined. "difference" colours each cell red where its class differs from the reference, grey where it is the
-  same.
-- **Numbers**:
-  - a bar chart of the share of the accessible section that keeps the reference class;
-  - a table of the area of the reference panel's main classes in every panel.
-- **Point inspector**: click any panel to list the word of that point in every panel. "open in screen 3" opens
-  its trajectory.
-- **Export**: the panels with their titles and legend as a PNG, and the numbers as a CSV.
-
-Example (Fig. 12 window, C = 3.1666, 97 × 97): share of the section with the same class as the CR3BP —
-HR4BP 75 %, QHR4BP-i 73 %, ER3BP 37 %, QHR4BP-e 38 %, HFEM 38 %. The lunar eccentricity dominates and the Sun
-is a smaller correction.
-
-### Model box (screens 2–4)
+### Model box (screens 2–5)
 - Perturbation switches choose the model (see [Dynamical models](#dynamical-models)).
 - **Earth return** (off by default): LEO (6,578 km), GEO (42,164 km) or a typed radius. A trajectory that comes
-  back inside that 3D distance from the Earth ends there and its word gets a ⊕ (green in the "By ending"
+  back inside that 3D distance from the Earth ends there and its word gets a ⊕ (green in "class by ending"
   colours). The 14 regions and the words before the return are unchanged, so the default maps stay as they were.
   With a radius set, every map trajectory runs until it returns, hits a body or reaches the horizon, so maps take
   longer. Applies to the symbolic map, the trajectory, the maneuver plan and the Δv map.
@@ -333,13 +340,13 @@ the panel then shows:
 - **Crossings**: every boundary crossing with its date, edge, C and section coordinates (ψ₁ or s, ψ₂, z, ψ₃).
   Filter them by "into the lunar region", "usable as a section" or "all".
   - **Use** on a crossing sets C, the word, the section point, HFEM and the epoch (to the second) from it.
-  - Screens 2–4 then start from the real state. Optionally, the mission's maneuvers are loaded into screen 4.
+  - Screens 2–5 then start from the real state. Optionally, the mission's maneuvers are loaded into screen 5.
   - The real trajectory is drawn in purple for comparison.
 - **Maneuvers found**:
   - Detection: velocity jumps against HFEM propagation between consecutive samples. A jump counts when it is
     above a threshold (default 1 m/s) and above 8× the local median. A finite burn spanning several samples
     becomes one impulse at its middle. The threshold can be changed and the detection re-run.
-  - Clicking a maneuver opens screen 4 at it, with its Δv map and the executed Δv marked.
+  - Clicking a maneuver opens screen 5 at it, with its Δv map and the executed Δv marked.
   - **Fit to the real trajectory** (default on): the detected impulses alone drift away, because the
     point-mass model differs from the real dynamics and a finite burn is not an impulse. So each burn is
     re-solved by Newton iteration in the app's own model, so that the trajectory passes through the real
@@ -431,7 +438,7 @@ src/
     FineTune.tsx        fine-tune panel
     Traj3D.tsx          3D trajectory viewer
     ManeuverScreen.tsx  maneuver screen
-    CompareScreen.tsx   perturbation analysis (screen 5)
+    CompareScreen.tsx   perturbation analysis (screen 3)
     DvMap.tsx           Δv symbolic map
     MissionPanel.tsx    real missions
     ModelPanel.tsx      model and epoch box

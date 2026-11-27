@@ -268,3 +268,11 @@ main { flex: 1; min-height: 0; }
 @media (min-width: 900px) { .cmp-side { max-height: calc(100vh - 150px); overflow-y: auto; } }
 .cls-w { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; }
 .cmp-table th.cls { text-align: left; }
+.cmp-traj { display: flex; flex-direction: column; gap: 6px; }
+.cmp-traj-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.cmp-traj-view { flex: 1 1 420px; height: 420px; display: flex; min-width: 280px; }
+.cmp-traj-key { flex: 0 1 260px; display: flex; flex-direction: column; gap: 4px; }
+.cmp-table td.cls { white-space: normal; min-width: 170px; max-width: 230px; }
+.cmp-probe td { white-space: normal; vertical-align: top; }
+.cmp-bars { flex: none; }
+.cmp-side > * { flex: none; }

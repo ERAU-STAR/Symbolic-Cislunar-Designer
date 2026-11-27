@@ -95,7 +95,7 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
               <option value="usable">all usable as a section</option>
               <option value="all">all</option>
             </select>
-            <label className="switch"><input type="checkbox" checked={withBurns} onChange={(e) => setWithBurns(e.target.checked)} /> also load the maneuvers into screen 4</label>
+            <label className="switch"><input type="checkbox" checked={withBurns} onChange={(e) => setWithBurns(e.target.checked)} /> also load the maneuvers into screen 5</label>
             <label className="switch" title="re-solve each maneuver in the app's HFEM so that the trajectory passes through the real position after it (the detected impulses alone drift away)"><input type="checkbox" checked={fit} onChange={(e) => setFit(e.target.checked)} /> fit them to the real trajectory</label>
             {appBusy && <span className="dim">{appBusy}</span>}
           </div>
@@ -125,14 +125,14 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
               <thead><tr><th /><th>date (TDB)</th><th>|Δv| m/s</th><th>α</th><th>β</th><th>to Moon km</th><th>to Earth km</th></tr></thead>
               <tbody>
                 {mission.burns.map((b, q) => (
-                  <tr key={q} className="clickable" onClick={() => onBurn(b)} title="open the Δv map at this maneuver (screen 4) with the executed Δv marked">
+                  <tr key={q} className="clickable" onClick={() => onBurn(b)} title="open the Δv map at this maneuver (screen 5) with the executed Δv marked">
                     <td><button disabled={!!appBusy}>Δv map →</button></td>
                     <td>{tdbToIso(b.jd).replace('T', ' ')}</td><td>{b.mag.toFixed(3)}</td><td>{b.alpha.toFixed(1)}°</td><td>{b.beta.toFixed(1)}°</td><td>{b.rMoon.toFixed(0)}</td><td>{b.rEarth.toFixed(0)}</td></tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <div className="dim small">Use a crossing: C, the word, the section point (ψ₁ or s, ψ₂, z, ψ₃), the HFEM model and the epoch are set from it, so screens 2–4 start from the real state; the real trajectory is drawn in purple for comparison. Samples are hourly (Horizons) or minutes apart (OEM); close to the Earth or in low lunar orbit the point-mass HFEM cannot separate small maneuvers from model error, so raise the threshold there.</div>
+          <div className="dim small">Use a crossing: C, the word, the section point (ψ₁ or s, ψ₂, z, ψ₃), the HFEM model and the epoch are set from it, so screens 2–5 start from the real state; the real trajectory is drawn in purple for comparison. Samples are hourly (Horizons) or minutes apart (OEM); close to the Earth or in low lunar orbit the point-mass HFEM cannot separate small maneuvers from model error, so raise the threshold there.</div>
         </>
       )}
     </div>

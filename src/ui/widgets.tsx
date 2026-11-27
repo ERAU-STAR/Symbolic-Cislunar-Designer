@@ -81,3 +81,41 @@ export function ReturnSel({ km, setKm }: { km: number; setKm: (v: number) => voi
     </label>
   );
 }
+
+/** One colour setting shared by the symbolic map and the perturbation screen. */
+export type ColourBy = 'match' | 'distinct' | 'ending';
+export interface Colour { by: ColourBy; max: number; depth: number }
+export const COLOUR0: Colour = { by: 'match', max: 15, depth: 0 };
+export function ColourBar({ c, set, coarse, setCoarse }: { c: Colour; set: (c: Colour) => void; coarse: boolean; setCoarse: (b: boolean) => void }) {
+  const cls = c.by !== 'match';
+  return (
+    <div className="colour-bar">
+      <div className="row small">
+        <span>Colour by</span>
+        <div className="seg">
+          <button className={c.by === 'match' ? 'on' : ''} onClick={() => set({ ...c, by: 'match' })} title="how many symbols of your word each point realises">your word</button>
+          <button className={c.by === 'distinct' ? 'on' : ''} onClick={() => set({ ...c, by: 'distinct' })} title="every class its own, most different colour">class</button>
+          <button className={c.by === 'ending' ? 'on' : ''} onClick={() => set({ ...c, by: 'ending' })} title="class, coloured by where it ends: E red, E_C* dark red, M grey / blue, X yellow, ⊕ green">class by ending</button>
+        </div>
+        <div className="seg" title="lunar alphabet: fine (M_T1, M_B1, …) or the paper's coarse M_1 / M_2">
+          <button className={!coarse ? 'on' : ''} onClick={() => setCoarse(false)}>M<sub>T1</sub>/M<sub>B1</sub></button>
+          <button className={coarse ? 'on' : ''} onClick={() => setCoarse(true)}>M<sub>1</sub>/M<sub>2</sub></button>
+        </div>
+      </div>
+      {cls && (
+        <div className="row small legend-opts">
+          <label>colours for
+            <select value={c.max} onChange={(e) => set({ ...c, max: +e.target.value })}>
+              {[10, 15, 30, 60, 1000].map((v) => <option key={v} value={v}>{v === 1000 ? 'all' : v} classes</option>)}
+            </select>
+          </label>
+          <label>group by
+            <select value={c.depth} onChange={(e) => set({ ...c, depth: +e.target.value })}>
+              {[0, 3, 4, 5, 6, 8, 10].map((v) => <option key={v} value={v}>{v ? `first ${v} symbols` : 'whole word'}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
