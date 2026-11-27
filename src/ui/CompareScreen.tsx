@@ -1,0 +1,331 @@
+// Screen 5: perturbation analysis. The same section map is computed along one axis (model, epoch, out-of-plane
+// angle psi3 or height z) and shown side by side with one colour per class, a difference map against a reference
+// panel, the share of the section that keeps its class, the area of the main classes, and a point inspector.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { runMap, displayIndex, type MapState, type PointResult, type RunHandle } from '../core/mapEngine';
+import { pieceWindow, type Piece, type Window } from '../core/boundary';
+import { TSTAR_DAYS } from '../core/constants';
+import { buildModel, ovKey, MODEL_LABEL, type PhaseOverride } from '../core/modelSetup';
+import { makeDyn, type ModelKind } from '../core/models';
+import { sectionOpts, type Slice } from '../core/icmap';
+import { classWord } from '../core/words';
+import { buildLegend, type Legend } from './palette';
+import { Sym } from './widgets';
+import type { Pick } from './MapScreen';
+
+type Axis = 'model' | 'epoch' | 'psi3' | 'z';
+const KINDS: ModelKind[] = ['cr3bp', 'er3bp', 'hr4bp', 'qhr4bp_ecc', 'qhr4bp_inc', 'hfem'];
+const SHORT: Record<ModelKind, string> = { cr3bp: 'CR3BP', er3bp: 'ER3BP', hr4bp: 'HR4BP', qhr4bp_ecc: 'QHR4BP-e', qhr4bp_inc: 'QHR4BP-i', hfem: 'HFEM' };
+const DEFAULTS: Record<Exclude<Axis, 'model'>, string> = { epoch: '-14, -7, -3.5, 0, 3.5, 7, 14', psi3: '-10, -5, 0, 5, 10', z: '-0.02, -0.01, 0, 0.01, 0.02' };
+const RES = { quick: { base: 12, levels: 3, label: '97 × 97' }, standard: { base: 12, levels: 4, label: '193 × 193' } } as const;
+const keep = { axis: 'model' as Axis, kinds: [...KINDS], vals: { ...DEFAULTS }, kind: null as ModelKind | null, res: 'quick' as keyof typeof RES, view: 'maps' as 'maps' | 'diff', ref: -1 };
+
+interface Props {
+  C: number; user: number[]; userB: number[]; piece: Piece; win: Window | null; slice: Slice; horizonDays: number;
+  retKm: number; coarse: boolean; anySrc: boolean; srcAlias?: string;
+  modelKind: ModelKind; jd: number; ov?: PhaseOverride | null;
+  onPick: (p: Pick) => void;
+}
+interface Panel { label: string; kind: ModelKind; jd: number; slice: Slice; value: number | string }
+const isoDay = (jd: number) => new Date((jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' ');
+
+export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, onPick }: Props) {
+  const [axis, setAxisS] = useState<Axis>(keep.axis);
+  const [kinds, setKinds] = useState<ModelKind[]>(keep.kinds);
+  const [vals, setVals] = useState(keep.vals);
+  const [kind, setKind] = useState<ModelKind>(keep.kind ?? (modelKind === 'cr3bp' ? 'hfem' : modelKind));
+  const [res, setRes] = useState(keep.res);
+  const [view, setView] = useState(keep.view);
+  const [refIdx, setRefIdx] = useState(keep.ref);
+  const setAxis = (a: Axis) => { setAxisS(a); setRefIdx(-1); };
+  useEffect(() => { Object.assign(keep, { axis, kinds, vals, kind, res, view, ref: refIdx }); }, [axis, kinds, vals, kind, res, view, refIdx]);
+  const W = win ?? pieceWindow(piece);
+
+  // the panels along the chosen axis
+  const panels = useMemo<Panel[]>(() => {
+    if (axis === 'model') return kinds.map((k) => ({ label: SHORT[k], kind: k, jd, slice, value: SHORT[k] }));
+    const xs = vals[axis].split(/[,\s]+/).map(Number).filter((v) => Number.isFinite(v)).slice(0, 12);
+    if (axis === 'epoch') return xs.map((d) => ({ label: `${d >= 0 ? '+' : ''}${d} d`, kind, jd: jd + d, slice, value: d }));
+    if (axis === 'psi3') return xs.map((v) => ({ label: `ψ₃ = ${v}°`, kind, jd, slice: { ...slice, psi3: v }, value: v }));
+    return xs.map((v) => ({ label: `z = ${v}`, kind, jd, slice: { ...slice, z: v }, value: v }));
+  }, [axis, kinds, vals, kind, jd, slice]);
+  // reference: CR3BP for models, the value 0 for the other axes, else the first panel
+  const refAuto = Math.max(0, panels.findIndex((p) => p.value === 0 || p.value === 'CR3BP'));
+  const ref = refIdx >= 0 && refIdx < panels.length ? refIdx : refAuto;
+
+  // compute the panels one after the other (the worker pool holds one model at a time)
+  const [states, setStates] = useState<(MapState | null)[]>([]);
+  const [errs, setErrs] = useState<Record<number, string>>({});
+  const [msg, setMsg] = useState('');
+  const [tick, setTick] = useState(0);
+  const runId = useRef(0);
+  const cur = useRef<RunHandle | null>(null);
+  const runKey = JSON.stringify([panels.map((p) => [p.kind, p.jd, p.slice]), C, user, userB, piece.shape.id, piece.s0, piece.s1, piece.sign, W, horizonDays, retKm, anySrc, res, ovKey(ov)]);
+  const [ranKey, setRanKey] = useState('');
+  const compute = async () => {
+    const id = ++runId.current;
+    cur.current?.cancel();
+    setStates(panels.map(() => null)); setErrs({}); setRanKey(runKey);
+    const out: (MapState | null)[] = panels.map(() => null);
+    for (let k = 0; k < panels.length; k++) {
+      if (id !== runId.current) return;
+      const pn = panels[k];
+      setMsg(`panel ${k + 1} of ${panels.length} (${pn.label}): loading the model…`);
+      try {
+        const params = await buildModel(pn.kind, pn.jd, horizonDays, pn.kind === 'hfem' ? null : ov);
+        const dyn = makeDyn(params);
+        const mkey = pn.kind === 'cr3bp' ? 'cr3bp' : `${pn.kind}@${pn.jd.toFixed(5)}@h${horizonDays}${pn.kind !== 'hfem' ? ovKey(ov) : ''}`;
+        const h = runMap({
+          C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes: 'spsi', fixed: { s: 0, psi2: 0 },
+          sopt: sectionOpts(pn.kind, dyn, pn.slice), win: W, base: RES[res].base, levels: RES[res].levels, model: params, modelKey: mkey,
+        }, (s, m) => { if (id !== runId.current) return; out[k] = s; setStates([...out]); setTick((t) => t + 1); setMsg(`panel ${k + 1} of ${panels.length} (${pn.label}): ${m}`); });
+        cur.current = h;
+        await h.promise;
+      } catch (e) {
+        setErrs((x) => ({ ...x, [k]: String((e as Error)?.message ?? e) }));
+      }
+    }
+    if (id === runId.current) setMsg(`done: ${panels.length} panels`);
+  };
+  useEffect(() => () => { runId.current++; cur.current?.cancel(); }, []);
+  const stale = ranKey !== '' && ranKey !== runKey;
+
+  // one legend for all panels, so a class has the same colour everywhere
+  const legend = useMemo<Legend | null>(() => {
+    const counts = new Map<PointResult, number>();
+    for (const st of states) if (st) for (let j = 0; j < st.n1; j++) for (let i = 0; i < st.n1; i++) {
+      const k = displayIndex(st, i, j); if (k < 0) continue;
+      const r = st.res.get(k); if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+    }
+    if (!counts.size) return null;
+    return buildLegend([...counts.keys()], counts, 'classes', coarse, user, userB, { maxClasses: 15, depth: 0, highlight: null, scheme: 'distinct', anySrc, srcAlias });
+  }, [states, tick, coarse, anySrc, srcAlias]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // per-cell class keys, the share that keeps the reference class, and class areas
+  const stats = useMemo(() => {
+    if (!legend) return null;
+    const keys = states.map((st) => {
+      if (!st) return null;
+      const n = st.n1, a = new Array<string | null>(n * n).fill(null);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = displayIndex(st, i, j), r = k >= 0 ? st.res.get(k) : undefined; if (r) a[j * n + i] = legend.keyOf(r); }
+      return a;
+    });
+    const R = keys[ref];
+    const same = keys.map((a) => {
+      if (!a || !R || a.length !== R.length) return null;
+      let s = 0, t = 0;
+      for (let q = 0; q < a.length; q++) if (a[q] !== null && R[q] !== null && a[q] !== 'forbidden' && R[q] !== 'forbidden') { t++; if (a[q] === R[q]) s++; }
+      return t ? (100 * s) / t : null;
+    });
+    // the classes of the reference panel by area, then their area in every panel
+    const area = keys.map((a) => { const m = new Map<string, number>(); if (a) { let t = 0; for (const k of a) if (k && k !== 'forbidden') { m.set(k, (m.get(k) ?? 0) + 1); t++; } for (const [k, v] of m) m.set(k, (100 * v) / Math.max(1, t)); } return m; });
+    const top = R ? [...area[ref].entries()].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k]) => k) : [];
+    return { keys, same, area, top };
+  }, [legend, states, ref, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // point inspector
+  const [probe, setProbe] = useState<{ u: number; v: number } | null>(null);
+  const probeRows = useMemo(() => {
+    if (!probe) return [];
+    return states.map((st) => {
+      if (!st) return null;
+      const n = st.n1, w = st.p.win;
+      const i = Math.round(((probe.u - w.p1a) / (w.p1b - w.p1a)) * (n - 1)), j = Math.round(((probe.v - w.p2a) / (w.p2b - w.p2a)) * (n - 1));
+      if (i < 0 || j < 0 || i >= n || j >= n) return null;
+      const k = displayIndex(st, i, j), r = k >= 0 ? st.res.get(k) : undefined;
+      if (!r) return null;
+      return r.kind === 'traj' ? { word: classWord(Array.from(r.tokens!), r.status!, coarse), rgb: legend?.colorOf(r) } : { word: r.kind, rgb: legend?.colorOf(r) };
+    });
+  }, [probe, states, coarse, legend, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const S = 230; // panel size [px]
+  const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
+  useEffect(() => {
+    panels.forEach((_, k) => {
+      const c = canvases.current[k]; if (!c) return;
+      const dpr = window.devicePixelRatio || 1; c.width = S * dpr; c.height = S * dpr;
+      const g = c.getContext('2d')!; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.fillStyle = '#eef0f3'; g.fillRect(0, 0, S, S);
+      const st = states[k];
+      if (st && legend) {
+        const n = st.n1, img = new ImageData(n, n), K = stats?.keys[k], R = stats?.keys[ref];
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const q = displayIndex(st, i, j), r = q >= 0 ? st.res.get(q) : undefined, o = ((n - 1 - j) * n + i) * 4;
+          let col = r ? legend.colorOf(r) : [235, 235, 235];
+          if (view === 'diff' && K && R && k !== ref) {
+            const a = K[j * n + i], b = R[j * n + i];
+            col = a === null || b === null ? [235, 235, 235] : a === 'forbidden' ? [255, 255, 255] : a === b ? [214, 219, 226] : [220, 38, 38];
+          }
+          img.data[o] = col[0]; img.data[o + 1] = col[1]; img.data[o + 2] = col[2]; img.data[o + 3] = 255;
+        }
+        const off = new OffscreenCanvas(n, n); off.getContext('2d')!.putImageData(img, 0, 0);
+        g.imageSmoothingEnabled = false; g.drawImage(off, 0, 0, S, S);
+      }
+      if (probe) {
+        const x = ((probe.u - W.p1a) / (W.p1b - W.p1a)) * S, y = S - ((probe.v - W.p2a) / (W.p2b - W.p2a)) * S;
+        g.fillStyle = '#f59e0b'; g.strokeStyle = '#000'; g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fill(); g.stroke();
+      }
+      g.strokeStyle = k === ref ? '#0f172a' : '#94a3b8'; g.lineWidth = k === ref ? 3 : 1; g.strokeRect(0.5, 0.5, S - 1, S - 1);
+    });
+  });
+  const clickPanel = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const r = (e.target as HTMLCanvasElement).getBoundingClientRect();
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    setProbe({ u: W.p1a + fx * (W.p1b - W.p1a), v: W.p2a + (1 - fy) * (W.p2b - W.p2a) });
+  };
+
+  // exports
+  const csv = () => {
+    if (!stats) return;
+    const rows = [['panel', 'model', 'epoch_TDB', 'z', 'psi3_deg', 'same_class_as_reference_pct', ...stats.top.map((k) => `area_pct: ${k}`)]];
+    panels.forEach((p, k) => rows.push([p.label, p.kind, isoDay(p.jd), String(p.slice.z), String(p.slice.psi3), stats.same[k] === null ? '' : stats.same[k]!.toFixed(2), ...stats.top.map((t) => (stats.area[k].get(t) ?? 0).toFixed(2))]));
+    const blob = new Blob([rows.map((r) => r.map((c) => (/[",]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `perturbation_${axis}_C${C.toFixed(4)}.csv`; a.click();
+  };
+  const png = () => {
+    const cols = Math.min(4, panels.length), rows = Math.ceil(panels.length / cols), P = 2 * S, pad = 60, top = 70;
+    const lw = 520, Wd = cols * (P + pad) + pad + lw, Hd = top + rows * (P + pad + 30) + pad;
+    const c = document.createElement('canvas'); c.width = Wd; c.height = Math.max(Hd, 900);
+    const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#0f172a'; g.font = 'bold 28px system-ui'; g.fillText(`Symbolic maps by ${axis === 'model' ? 'model' : axis === 'epoch' ? `epoch (${SHORT[kind]})` : axis === 'psi3' ? 'ψ₃' : 'z'} · C = ${C.toFixed(4)}`, pad, 44);
+    panels.forEach((pn, k) => {
+      const cv = canvases.current[k]; if (!cv) return;
+      const x = pad + (k % cols) * (P + pad), y = top + Math.floor(k / cols) * (P + pad + 30) + 34;
+      g.font = 'bold 22px system-ui'; g.fillStyle = '#0f172a';
+      g.fillText(`${pn.label}${stats?.same[k] != null && k !== ref ? `  ·  ${stats.same[k]!.toFixed(1)} % same` : k === ref ? '  ·  reference' : ''}`, x, y - 10);
+      g.drawImage(cv, x, y, P, P);
+    });
+    if (legend) {
+      let y = top + 30; const x = cols * (P + pad) + pad;
+      g.font = 'bold 22px system-ui'; g.fillText(view === 'diff' ? 'Difference to the reference' : 'Classes', x, y); y += 16;
+      const items = view === 'diff' ? [{ label: 'same class', rgb: [214, 219, 226] }, { label: 'different class', rgb: [220, 38, 38] }] : legend.entries.filter((e) => !e.sub).slice(0, 18);
+      g.font = '17px system-ui';
+      for (const e of items) { y += 30; g.fillStyle = `rgb(${e.rgb.join(',')})`; g.fillRect(x, y - 18, 26, 22); g.strokeStyle = '#555'; g.strokeRect(x, y - 18, 26, 22); g.fillStyle = '#0f172a'; g.fillText(e.label.replace(/_/g, ''), x + 36, y); }
+    }
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `perturbation_${axis}_C${C.toFixed(4)}.png`; a.click();
+  };
+
+  const done = states.filter(Boolean).length;
+  return (
+    <div className="cmp-screen">
+      <div className="cmp-main">
+        <div className="cmp-grid">
+          {panels.map((pn, k) => (
+            <div key={k} className={`cmp-panel ${k === ref ? 'ref' : ''}`}>
+              <div className="cmp-title small">
+                <b>{pn.label}</b>
+                {k === ref ? <span className="dim"> · reference</span> : stats?.same[k] != null && <span className="dim"> · {stats.same[k]!.toFixed(1)} % same</span>}
+                {axis === 'epoch' && <div className="dim">{isoDay(pn.jd)} TDB</div>}
+              </div>
+              <canvas ref={(el) => { canvases.current[k] = el; }} style={{ width: S, height: S, cursor: 'crosshair' }} onClick={clickPanel} />
+              {errs[k] && <div className="badtxt small">{errs[k]}</div>}
+              <button className="link small" onClick={() => setRefIdx(k)} disabled={k === ref}>use as reference</button>
+            </div>
+          ))}
+        </div>
+        <div className="dim small">ψ₁ {W.p1a.toFixed(2)} … {W.p1b.toFixed(2)}, ψ₂ {W.p2a.toFixed(2)} … {W.p2b.toFixed(2)} (the window of the symbolic map) · click a panel to compare that point in every panel.</div>
+        {legend && view === 'maps' && (
+          <div className="cmp-legend">
+            {legend.entries.filter((e) => !e.sub).slice(0, 16).map((e) => (
+              <span key={e.key} className="lg"><span className="sw" style={{ background: `rgb(${e.rgb.join(',')})` }} />
+                <span className="lt">{e.label.split(' ').map((w, q) => (w === '…' ? <span key={q}>…</span> : <Sym key={q} name={w} />))}</span></span>
+            ))}
+          </div>
+        )}
+        {view === 'diff' && <div className="small"><span className="sw inl" style={{ background: 'rgb(214,219,226)' }} /> same class as the reference · <span className="sw inl" style={{ background: 'rgb(220,38,38)' }} /> different class</div>}
+      </div>
+      <div className="cmp-side">
+        <b>Perturbation analysis</b>
+        <div className="dim small">The section map of screen 2 along one axis, side by side, with one colour per class.</div>
+        <div className="row small">
+          <span>Compare</span>
+          <div className="seg">
+            {(['model', 'epoch', 'psi3', 'z'] as Axis[]).map((a) => <button key={a} className={axis === a ? 'on' : ''} onClick={() => setAxis(a)}>{a === 'model' ? 'models' : a === 'epoch' ? 'epochs' : a === 'psi3' ? 'ψ₃' : 'z'}</button>)}
+          </div>
+        </div>
+        {axis === 'model' ? (
+          <div className="row small">
+            {KINDS.map((k) => <label key={k} className="switch"><input type="checkbox" checked={kinds.includes(k)} onChange={(e) => setKinds(e.target.checked ? KINDS.filter((x) => x === k || kinds.includes(x)) : kinds.filter((x) => x !== k))} /> {SHORT[k]}</label>)}
+          </div>
+        ) : (
+          <>
+            <label className="row small">model
+              <select value={kind} onChange={(e) => setKind(e.target.value as ModelKind)}>{KINDS.map((k) => <option key={k} value={k}>{MODEL_LABEL[k]}</option>)}</select>
+            </label>
+            <label className="row small">{axis === 'epoch' ? 'days from the epoch' : axis === 'psi3' ? 'ψ₃ values [deg]' : 'z values [ndim]'}
+              <input type="text" value={vals[axis]} style={{ width: 210 }} onChange={(e) => setVals({ ...vals, [axis]: e.target.value })} />
+            </label>
+            {axis === 'epoch' && kind === 'cr3bp' && <div className="warn small">The CR3BP has no epoch: every panel is the same.</div>}
+          </>
+        )}
+        <div className="row small">
+          <span>Resolution</span>
+          <div className="seg">{(Object.keys(RES) as (keyof typeof RES)[]).map((r) => <button key={r} className={res === r ? 'on' : ''} onClick={() => setRes(r)}>{RES[r].label}</button>)}</div>
+        </div>
+        <div className="row">
+          <button className="primary" onClick={compute} disabled={!panels.length}>{ranKey ? (stale ? 'Recompute (settings changed)' : 'Recompute') : `Compute ${panels.length} maps`}</button>
+          <div className="seg">
+            <button className={view === 'maps' ? 'on' : ''} onClick={() => setView('maps')}>classes</button>
+            <button className={view === 'diff' ? 'on' : ''} onClick={() => setView('diff')}>difference</button>
+          </div>
+        </div>
+        <div className="dim small">{msg || 'Press Compute. Panels are computed one after the other and kept in the device cache.'}{done ? ` · ${done} of ${panels.length} shown` : ''}</div>
+
+        {stats && (
+          <>
+            <div className="small"><b>Same class as the reference</b> ({panels[ref]?.label})</div>
+            <svg className="cmp-bars" viewBox={`0 0 ${Math.max(1, panels.length) * 60 + 30} 130`} width="100%">
+              {[0, 50, 100].map((v) => <g key={v}><line x1={26} x2={panels.length * 60 + 30} y1={110 - v} y2={110 - v} stroke="#e2e8f0" /><text x={22} y={114 - v} fontSize={10} textAnchor="end" fill="#64748b">{v}</text></g>)}
+              {panels.map((pn, k) => {
+                const v = stats.same[k];
+                return (
+                  <g key={k}>
+                    {v != null && <rect x={34 + k * 60} y={110 - v} width={44} height={v} fill={k === ref ? '#94a3b8' : '#2563eb'} />}
+                    {v != null && <text x={56 + k * 60} y={104 - v} fontSize={10} textAnchor="middle" fill="#0f172a">{v.toFixed(0)}</text>}
+                    <text x={56 + k * 60} y={124} fontSize={9.5} textAnchor="middle" fill="#334155">{String(pn.value).slice(0, 8)}</text>
+                  </g>
+                );
+              })}
+            </svg>
+            <div className="small"><b>Area of the main classes</b> (% of the accessible section)</div>
+            <div className="cmp-table">
+              <table>
+                <thead><tr><th className="cls">class</th>{panels.map((p, k) => <th key={k}>{String(p.value).slice(0, 8)}</th>)}</tr></thead>
+                <tbody>
+                  {stats.top.map((t) => {
+                    const e = legend?.entries.find((x) => x.key === t);
+                    return (
+                      <tr key={t}>
+                        <td className="cls"><span className="cls-w"><span className="sw inl" style={{ background: e ? `rgb(${e.rgb.join(',')})` : '#ccc' }} />{(e?.label ?? t).split(' ').slice(0, 6).map((w, q) => <Sym key={q} name={w} />)}</span></td>
+                        {panels.map((_, k) => <td key={k}>{states[k] ? (stats.area[k].get(t) ?? 0).toFixed(1) : ''}</td>)}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="row">
+              <button onClick={png}>Download figure (PNG)</button>
+              <button onClick={csv}>Download numbers (CSV)</button>
+            </div>
+          </>
+        )}
+
+        {probe && (
+          <div className="cmp-probe">
+            <div className="small"><b>Point</b> ψ₁ = {probe.u.toFixed(3)}, ψ₂ = {probe.v.toFixed(3)}
+              <button className="link small" onClick={() => onPick({ psi1: probe.u, psi2: probe.v })}>open in screen 3</button>
+              <button className="link small" onClick={() => setProbe(null)}>clear</button></div>
+            <table className="small"><tbody>
+              {panels.map((pn, k) => (
+                <tr key={k}><td><b>{pn.label}</b></td>
+                  <td>{probeRows[k] ? <><span className="sw inl" style={{ background: probeRows[k]!.rgb ? `rgb(${probeRows[k]!.rgb!.join(',')})` : '#ccc' }} /><span className="cls-w">{probeRows[k]!.word.split(' ').map((w, q) => <Sym key={q} name={w} />)}</span></> : <span className="dim">–</span>}</td></tr>
+              ))}
+            </tbody></table>
+          </div>
+        )}
+        <div className="dim small">Uses the section, C, word, window, horizon, z / ψ₃ and Earth-return radius of screen 2; epochs and phases from the model box. A class is the paper's class word (up to the first exit from the lunar region); "% same" counts the accessible grid cells whose class equals the reference panel's.</div>
+      </div>
+    </div>
+  );
+}

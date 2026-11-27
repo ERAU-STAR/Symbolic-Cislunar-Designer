@@ -238,6 +238,30 @@ Here you add impulsive burns to the trajectory from screen 3 and see how they ch
 - **Export**: the plan as JSON (order, side, burn times, Δv in the chosen frame, rotating and inertial components,
   model states and C before and after each burn).
 
+### 5 · Perturbations
+Here you see how the symbolic map of screen 2 changes with the dynamical model, the epoch, the out-of-plane
+angle ψ₃ or the height z.
+- **Compare**: choose one axis.
+  - **models**: any of the six models at the current epoch.
+  - **epochs**: one model at offsets in days from the epoch (default −14 … +14 d).
+  - **ψ₃** or **z**: one model at the listed values.
+- **Panels**: the same section, C, word, window, horizon and Earth-return radius as screen 2, at 97 × 97 or
+  193 × 193. They are computed one after the other and kept in the device cache. A class has the same colour in
+  every panel.
+- **Reference and differences**: the reference panel (CR3BP, or the value 0, or any panel you choose) is
+  outlined. "difference" colours each cell red where its class differs from the reference, grey where it is the
+  same.
+- **Numbers**:
+  - a bar chart of the share of the accessible section that keeps the reference class;
+  - a table of the area of the reference panel's main classes in every panel.
+- **Point inspector**: click any panel to list the word of that point in every panel. "open in screen 3" opens
+  its trajectory.
+- **Export**: the panels with their titles and legend as a PNG, and the numbers as a CSV.
+
+Example (Fig. 12 window, C = 3.1666, 97 × 97): share of the section with the same class as the CR3BP —
+HR4BP 75 %, QHR4BP-i 73 %, ER3BP 37 %, QHR4BP-e 38 %, HFEM 38 %. The lunar eccentricity dominates and the Sun
+is a smaller correction.
+
 ### Model box (screens 2–4)
 - Perturbation switches choose the model (see [Dynamical models](#dynamical-models)).
 - **Earth return** (off by default): LEO (6,578 km), GEO (42,164 km) or a typed radius. A trajectory that comes
@@ -407,6 +431,7 @@ src/
     FineTune.tsx        fine-tune panel
     Traj3D.tsx          3D trajectory viewer
     ManeuverScreen.tsx  maneuver screen
+    CompareScreen.tsx   perturbation analysis (screen 5)
     DvMap.tsx           Δv symbolic map
     MissionPanel.tsx    real missions
     ModelPanel.tsx      model and epoch box

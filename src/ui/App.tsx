@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { RegionView } from './RegionView';
 import { GraphView } from './GraphView';
 import { CSlider, Chip, ReturnSel } from './widgets';
+import { CompareScreen } from './CompareScreen';
 import { ModelPanel, ModelQuick, modelOf, phaseText, useEpochInfo, type Perturb } from './ModelPanel';
 import { jdOf, buildModel, type PhaseOverride } from '../core/modelSetup';
 import { makeDyn } from '../core/models';
@@ -20,7 +21,7 @@ import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
 
-type Screen = 'word' | 'map' | 'traj' | 'man';
+type Screen = 'word' | 'map' | 'traj' | 'man' | 'cmp';
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('word');
@@ -216,13 +217,14 @@ export function App() {
     <div className="app">
       {splash && <Splash onStart={() => setSplash(false)} />}
       <header>
-        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.16.4 · by Seur Gi Jo</span></div>
+        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.17 · by Seur Gi Jo</span></div>
         <nav>
           <button className={showMission ? 'on' : ''} onClick={() => setShowMission((v) => !v)} title="load Artemis I/II or your own OEM / Horizons file">Missions{mission ? ` · ${mission.name}` : ''}</button>
           <button className={screen === 'word' ? 'on' : ''} onClick={() => setScreen('word')}>1 · Word</button>
           <button className={screen === 'map' ? 'on' : ''} disabled={!canMap} onClick={() => setScreen('map')}>2 · Symbolic map</button>
           <button className={screen === 'traj' ? 'on' : ''} disabled={!pick || !canMap} onClick={() => setScreen('traj')}>3 · Trajectory</button>
           <button className={screen === 'man' ? 'on' : ''} disabled={!pick || !canMap} onClick={() => setScreen('man')}>4 · Maneuvers{burns.length ? ` (${burns.length})` : ''}</button>
+          <button className={screen === 'cmp' ? 'on' : ''} disabled={!canMap} onClick={() => setScreen('cmp')} title="the section map across models, epochs, ψ₃ or z, side by side">5 · Perturbations</button>
         </nav>
       </header>
 
@@ -280,6 +282,14 @@ export function App() {
             modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
             modelControls={controls} retKm={retKm}
             slice={slice} burns={burns} setBurns={setBurns} overlay={ovNear} focus={focus} />
+        </main>
+      )}
+
+      {screen === 'cmp' && canMap && piece && (
+        <main className="full">
+          <CompareScreen C={C} user={userF} userB={userB} piece={piece} win={win} slice={slice} horizonDays={horizonDays} retKm={retKm} coarse={coarse}
+            anySrc={joinOn} srcAlias={joinOn ? (() => { const L = new Set(jsec!.parts.map((q) => NAMES[q.src][0])); return L.size === 1 ? [...L][0] : '·'; })() : undefined}
+            modelKind={model.kind ?? 'cr3bp'} jd={jd} ov={phaseOv} onPick={(pp) => { setPick(pp); setScreen('traj'); }} />
         </main>
       )}
 
