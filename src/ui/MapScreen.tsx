@@ -4,7 +4,7 @@ import { pieceWindow, fmtS, type Window, type Piece, type JoinPart } from '../co
 import { TSTAR_DAYS } from '../core/constants';
 import { NAMES } from '../core/symbols';
 import { cacheClear } from '../core/cache';
-import { buildLegend, OTHER, type Mode, type Scheme } from './palette';
+import { buildLegend, OTHER, hatchCells, swatchBg, type Mode, type Scheme } from './palette';
 import { classWord, wordNames as names2 } from '../core/words';
 import { Sym, ColorBar, type Color } from './widgets';
 import { wordNames } from '../core/words';
@@ -296,6 +296,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     const pw = side - M.l - M.r, ph = side - M.t - M.b;
     g.imageSmoothingEnabled = false;
     g.drawImage(off, M.l, M.t, pw, ph);
+    hatchCells(g, n, (i, j) => { const k = displayIndex(state, i, j); return k >= 0 && state.res.get(k)?.kind === 'outgoing'; }, M.l, M.t, pw, ph);
     if (lines) {
       // thin lines wherever the displayed color changes between neighboring cells
       const key = new Array<string>(n * n);
@@ -583,13 +584,24 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
             return (
               <div key={e.key} className={`lg ${highlight === e.key ? 'hl' : ''} ${e.sub ? 'sub' : ''}`}
                 onClick={() => setHighlight((h) => (h === e.key ? null : e.key === OTHER || !e.sub ? e.key : e.key))}>
-                <span className="sw" style={{ background: `rgb(${e.rgb.join(',')})` }} />
+                <span className="sw" style={{ background: swatchBg(e.key, e.rgb) }} />
                 <span className="lt">{plain ? e.label : e.label.split(' ').map((w, q) => (w === '…' ? <span key={q}>…</span> : <Sym key={q} name={w} />))}</span>
                 <span className="lc">{((100 * e.count) / Math.max(1, total)).toFixed(e.count / Math.max(1, total) < 0.001 ? 2 : 1)}%</span>
               </div>
             );
           })}
         </div>
+        {(() => {
+          const fb = legend?.entries.find((e) => e.key === 'forbidden')?.count ?? 0, out = legend?.entries.find((e) => e.key === 'outgoing')?.count ?? 0;
+          if (fb / Math.max(1, total) < 0.02 && out / Math.max(1, total) < 0.02) return null;
+          const why = [slice.mapping === 'energy' && modelKind !== 'cr3bp' ? 'the "energy" initial-condition mapping lowers the speed (κ < 1)' : '', slice.z ? `z = ${slice.z} lies off the plane, where 2U is smaller` : '', 'the section points next to the zero-velocity curve have no speed left at this C'].filter(Boolean);
+          return (
+            <div className="dim small">
+              {fb > 0 && <>White = forbidden: {why.join('; ')}. Use the "rate" mapping, z = 0 or a lower C to open it. </>}
+              {out > 0 && <>Striped = the velocity points away from the target (not a trajectory into it); on a curved boundary this band moves with ψ₁.</>}
+            </div>
+          );
+        })()}
         {highlight && <button className="link small" onClick={() => setHighlight(null)}>show all classes again</button>}
         <button className="link small" onClick={() => cacheClear().then(() => setMsg('device cache cleared'))}>Clear device cache</button>
       </div>

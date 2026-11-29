@@ -12,11 +12,11 @@ import { MapScreen, type Pick } from './MapScreen';
 import { TrajScreen } from './TrajScreen';
 import { ManeuverScreen } from './ManeuverScreen';
 import type { Burn } from '../core/maneuver';
-import { MissionPanel } from './MissionPanel';
+import { MissionPanel, loadMissionFrom, type MissionSource } from './MissionPanel';
 import { Splash } from './Splash';
 import { tdbToIso, type Mission, type Crossing, type MissionBurn } from '../core/mission';
 import { graphAt, NAMES, ID } from '../core/symbols';
-import { edgePieces, widest, sectionStateOn, joinedSection, type Window } from '../core/boundary';
+import { edgePieces, widest, sectionStateOn, joinedSection, wrapInto, type Window } from '../core/boundary';
 import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
@@ -50,6 +50,7 @@ export function App() {
   const [focus, setFocus] = useState<{ id: number; nonce: number } | null>(null);
   const [fitBurns, setFitBurns] = useState(true);
   const [missionBusy, setMissionBusy] = useState('');
+  const [missionSrc, setMissionSrc] = useState<MissionSource | null>(null);
 
   const graph = useMemo(() => graphAt(regimeIndex(C)), [C]);
   const allowed = useMemo(() => {
@@ -82,6 +83,12 @@ export function App() {
   const jsec = useMemo(() => (rawPiece && word.length >= 2 ? joinedSection(rawPiece, src, tgt, C) : null), [rawPiece, src, tgt, C, word.length]);
   const joinOn = joined && !!jsec && jsec.parts.length > 1;
   const piece = joinOn ? jsec!.piece : rawPiece;
+  // a periodic joined section has one canonical psi1 range: keep the picked point inside it
+  useEffect(() => {
+    if (!pick || !piece || !piece.shape.periodic) return;
+    const u = wrapInto(piece, pick.psi1);
+    if (u !== pick.psi1) setPick({ ...pick, psi1: u });
+  }, [piece?.shape.id, piece?.s0, piece?.s1, pick?.psi1]); // eslint-disable-line react-hooks/exhaustive-deps
   const userF = useMemo(() => word.slice(p - 1), [word, p]);
   const userB = useMemo(() => (p > 1 ? word.slice(0, p).reverse() : []), [word, p]);
   // on a joined section the picked point may start in a neighboring region: screens 4 and 5 match from that region
@@ -180,7 +187,7 @@ export function App() {
     if (!mission || !missionOverlay || !piece || word.length < 2) return [];
     const srcs = new Set(joinOn ? jsec!.parts.map((q) => q.src) : [src]);
     return mission.crossings.filter((c) => srcs.has(c.src) && c.tgt === tgt && c.piece && c.piece.shape.id === piece.shape.id && c.piece.sign === piece.sign)
-      .map((c) => ({ u: c.s, v: c.psi2, cur: !!crossing && crossing.jd === c.jd, label: `${mission.name} ${tdbToIso(c.jd).replace('T', ' ')} TDB · C ${c.C.toFixed(4)} · z ${c.z.toFixed(4)}, ψ₃ ${c.psi3.toFixed(2)}°` }));
+      .map((c) => ({ u: wrapInto(piece, c.s), v: c.psi2, cur: !!crossing && crossing.jd === c.jd, label: `${mission.name} ${tdbToIso(c.jd).replace('T', ' ')} TDB · C ${c.C.toFixed(4)} · z ${c.z.toFixed(4)}, ψ₃ ${c.psi3.toFixed(2)}°` }));
   }, [mission, missionOverlay, piece, src, tgt, crossing, word.length, joinOn, jsec]);
 
   const add = (id: number) => {
@@ -206,6 +213,67 @@ export function App() {
           ? 'This perturbation combination has no model. Open the Model menu to change it.'
           : `Ready: the section is ${NAMES[src]} → ${NAMES[tgt]} (green line)${p > 1 ? '; symbols before "now" are matched backward in time' : ''}. Tap a later symbol to move "now".${word[word.length - 1] === ID.EC || word[word.length - 1] === ID.MC ? ' The word ends with an impact, so nothing can follow it.' : ''}`;
 
+  // ---------------------------------------------------------------- save / open the whole design
+  const fileIn = useRef<HTMLInputElement>(null);
+  const [ioMsg, setIoMsg] = useState('');
+  const saveDesign = () => {
+    const d = {
+      app: 'symbolic-cislunar-designer', kind: 'design', version: '0.20', saved: new Date().toISOString(),
+      screen, view, C, word: word.map((i) => NAMES[i]), present: p,
+      piece: rawPiece ? { shape: rawPiece.shape.id, sign: rawPiece.sign, s0: rawPiece.s0, s1: rawPiece.s1 } : null, joined,
+      perturb, epoch, phaseOv, horizonDays, slice, coarse, color, retKm, win, pick, burns,
+      mission: missionSrc ? { ...missionSrc, crossingJd: crossing?.jd ?? null, overlay: missionOverlay, fit: fitBurns } : null,
+    };
+    const blob = new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `design_${word.map((i) => NAMES[i].replace('_', '')).join('-') || 'empty'}_C${C.toFixed(4)}.json`; a.click();
+    setIoMsg('design saved'); setTimeout(() => setIoMsg(''), 2500);
+  };
+  const openDesign = async (f: File) => {
+    try {
+      const d = JSON.parse(await f.text());
+      if (d?.app !== 'symbolic-cislunar-designer' || d?.kind !== 'design') throw new Error('this is not a saved design of the Symbolic Cislunar Designer (maneuver-plan and trajectory JSON files cannot be opened here)');
+      const w: number[] = (d.word ?? []).map((n: string) => { const k = Object.entries(NAMES).find(([, v]) => v === n)?.[0]; if (k === undefined) throw new Error(`unknown symbol ${n}`); return +k; });
+      const c = +d.C;
+      if (!(c >= 0 && c <= 3.25)) throw new Error('C is missing or out of range');
+      // the section piece: the same curve and side as when saved
+      const pr = Math.min(Math.max(1, d.present ?? 1), Math.max(1, w.length - 1));
+      if (d.piece && w.length >= 2) {
+        const ps = edgePieces(w[pr - 1], w[pr], c);
+        const k = ps.findIndex((q) => q.shape.id === d.piece.shape && q.sign === d.piece.sign && q.s1 >= d.piece.s0 - 0.5 && q.s0 <= d.piece.s1 + 0.5);
+        if (k >= 0) { setPieceIdx(k); pendingPiece.current = { shape: ps[k].shape.id, s: (ps[k].s0 + ps[k].s1) / 2 }; }
+      }
+      setC(c); setWord(w); setPresent(pr); setView(d.view === 'graph' ? 'graph' : 'regions');
+      setJoined(d.joined !== false);
+      if (d.perturb) setPerturb(d.perturb);
+      if (d.epoch) setEpoch(d.epoch);
+      setPhaseOv(d.phaseOv ?? null);
+      if (d.horizonDays) setHorizonDays(+d.horizonDays);
+      if (d.slice) setSlice(d.slice);
+      setCoarse(!!d.coarse);
+      if (d.color) setColor(d.color);
+      setRetKm(+d.retKm || 0);
+      setWin(d.win ?? null); setPick(d.pick ?? null);
+      setBurns(Array.isArray(d.burns) ? d.burns : []);
+      setFocus(null);
+      const scr: Screen = ['word', 'map', 'cmp', 'traj', 'man'].includes(d.screen) ? d.screen : 'word';
+      setScreen((scr === 'traj' || scr === 'man') && !d.pick ? 'map' : scr);
+      setMission(null); setCrossing(null); setMissionSrc(null);
+      if (d.mission) {
+        const ms: MissionSource = { builtin: d.mission.builtin, name: d.mission.name, text: d.mission.text, thr: +d.mission.thr || 1 };
+        setMissionOverlay(d.mission.overlay !== false); setFitBurns(d.mission.fit !== false);
+        setIoMsg(`loading the mission ${ms.name}…`);
+        const m = await loadMissionFrom(ms, (s) => setIoMsg(`mission: ${s}`));
+        setMission(m); setMissionSrc(ms);
+        const cj = d.mission.crossingJd;
+        setCrossing(cj != null ? m.crossings.find((x) => Math.abs(x.jd - cj) < 1e-7) ?? null : null);
+      }
+      setIoMsg(`opened ${f.name}`); setTimeout(() => setIoMsg(''), 3000);
+    } catch (e) {
+      setIoMsg(''); alert(`Could not open the design: ${String((e as Error)?.message ?? e)}`);
+    }
+  };
+
   // shared model box of screens 2-5, with the Earth-return radius
   const controls = (
     <div className="model-and-ret">
@@ -218,8 +286,13 @@ export function App() {
     <div className="app">
       {splash && <Splash onStart={() => setSplash(false)} />}
       <header>
-        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.19 · by Seur Gi Jo</span></div>
+        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.20 · by Seur Gi Jo</span></div>
         <nav>
+          <button onClick={saveDesign} title="save the whole design (word, C, section, model, epoch, point, window, maneuvers, colors and the mission) to a file">Save</button>
+          <button onClick={() => fileIn.current?.click()} title="open a saved design file">Open…</button>
+          <input ref={fileIn} type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) openDesign(f); e.target.value = ''; }} />
+          {ioMsg && <span className="dim small io-msg">{ioMsg}</span>}
+          <span className="nav-gap" />
           <button className={showMission ? 'on' : ''} onClick={() => setShowMission((v) => !v)} title="load Artemis I/II or your own OEM / Horizons file">Missions{mission ? ` · ${mission.name}` : ''}</button>
           <button className={screen === 'word' ? 'on' : ''} onClick={() => setScreen('word')}>1 · Word</button>
           <button className={screen === 'map' ? 'on' : ''} disabled={!canMap} onClick={() => setScreen('map')}>2 · Symbolic map</button>
@@ -230,7 +303,7 @@ export function App() {
       </header>
 
       {showMission && (
-        <MissionPanel mission={mission} setMission={(m) => { setMission(m); setCrossing(null); }} current={crossing} onUse={async (c, wb) => { await useCrossing(c, wb, 'traj', fitBurns, setMissionBusy); setMissionBusy(''); }} onBurn={focusMissionBurn}
+        <MissionPanel mission={mission} setMission={(m, ms) => { setMission(m); setMissionSrc(m ? ms ?? null : null); setCrossing(null); }} current={crossing} onUse={async (c, wb) => { await useCrossing(c, wb, 'traj', fitBurns, setMissionBusy); setMissionBusy(''); }} onBurn={focusMissionBurn}
           fit={fitBurns} setFit={setFitBurns} appBusy={missionBusy}
           overlay={missionOverlay} setOverlay={setMissionOverlay} onClose={() => setShowMission(false)} />
       )}
@@ -299,6 +372,11 @@ export function App() {
                   hr4bp: { ecc: false, sun: true, inc: false, ephem: false }, qhr4bp_ecc: { ecc: true, sun: true, inc: false, ephem: false },
                   qhr4bp_inc: { ecc: false, sun: true, inc: true, ephem: false }, hfem: { ecc: false, sun: false, inc: false, ephem: true } };
                 setPerturb(P[st.kind]); setEpoch(tdbToIso(st.jd, false)); setSlice(st.slice); setPhaseOv(st.ov);
+                // another C (C axis): keep the same boundary piece and the point; the window is kept too
+                if (Math.abs(st.C - C) > 1e-9) {
+                  if (rawPiece) pendingPiece.current = { shape: rawPiece.shape.id, s: (rawPiece.s0 + rawPiece.s1) / 2 };
+                  setC(st.C);
+                }
               }
             }} />
         </main>

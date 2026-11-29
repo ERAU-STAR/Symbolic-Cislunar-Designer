@@ -276,3 +276,6 @@ main { flex: 1; min-height: 0; }
 .cmp-probe td { white-space: normal; vertical-align: top; }
 .cmp-bars { flex: none; }
 .cmp-side > * { flex: none; }
+/* v0.20: save / open in the header */
+nav .nav-gap { width: 10px; }
+nav .io-msg { align-self: center; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

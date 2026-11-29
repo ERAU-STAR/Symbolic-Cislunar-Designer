@@ -7,9 +7,25 @@ import { Sym } from './widgets';
 
 const dataUrl = (f: string) => new URL(`data/missions/${f}`, document.baseURI).toString();
 
+/** where a mission came from, so a saved design can load it again: a built-in id, or the file's text */
+export interface MissionSource { builtin?: string; name: string; text?: string; thr: number }
+/** load and process a mission from its source (built-in missions are downloaded again) */
+export async function loadMissionFrom(src: MissionSource, onProgress?: (s: string) => void): Promise<Mission> {
+  let text = src.text;
+  if (src.builtin) {
+    const b = BUILTIN.find((x) => x.id === src.builtin);
+    if (!b) throw new Error(`unknown built-in mission ${src.builtin}`);
+    onProgress?.(`downloading ${b.name}…`);
+    const r = await fetch(dataUrl(b.file)); if (!r.ok) throw new Error(`could not load ${b.file}`);
+    text = await r.text();
+  }
+  if (!text) throw new Error('the mission file is missing');
+  return processMission(parseMission(text, src.name), { burnThreshold: src.thr, onProgress });
+}
+
 interface Props {
   mission: Mission | null;
-  setMission: (m: Mission | null) => void;
+  setMission: (m: Mission | null, src?: MissionSource) => void;
   current: Crossing | null;
   onUse: (c: Crossing, withBurns: boolean) => void;
   onBurn: (b: MissionBurn) => void;
@@ -30,21 +46,22 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
   const [filter, setFilter] = useState<Filter>('lunar');
   const [withBurns, setWithBurns] = useState(true);
   const [showAllWord, setShowAllWord] = useState(false);
-  const lastText = useRef<{ text: string; name: string } | null>(null);
+  const lastText = useRef<{ text: string; name: string; builtin?: string } | null>(null);
 
-  const run = async (text: string, name: string) => {
+  const run = async (text: string, name: string, builtin?: string) => {
     setErr(''); setBusy('reading…');
-    lastText.current = { text, name };
+    lastText.current = { text, name, builtin };
     try {
       const raw = parseMission(text, name);
       const m = await processMission(raw, { burnThreshold: thr, onProgress: setBusy });
-      setMission(m);
+      // a built-in mission is saved by its id, a file with its text
+      setMission(m, builtin ? { builtin, name, thr } : { name, text, thr });
     } catch (e) { setErr(String((e as Error)?.message ?? e)); }
     setBusy('');
   };
   const loadBuiltin = async (b: (typeof BUILTIN)[number]) => {
     setBusy(`downloading ${b.name}…`);
-    try { const r = await fetch(dataUrl(b.file)); if (!r.ok) throw new Error(`could not load ${b.file}`); await run(await r.text(), b.name); }
+    try { const r = await fetch(dataUrl(b.file)); if (!r.ok) throw new Error(`could not load ${b.file}`); await run(await r.text(), b.name, b.id); }
     catch (e) { setErr(String((e as Error)?.message ?? e)); setBusy(''); }
   };
   const loadFile = async (f: File) => run(await f.text(), f.name.replace(/\.[^.]+$/, ''));
@@ -70,7 +87,7 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
       </div>
       <div className="row small">
         <label>maneuver threshold <input type="number" min={0.05} step={0.1} value={thr} style={{ width: 60 }} onChange={(e) => setThr(Math.max(0.01, +e.target.value))} /> m/s</label>
-        {lastText.current && <button className="link small" disabled={!!busy} onClick={() => run(lastText.current!.text, lastText.current!.name)}>re-detect</button>}
+        {lastText.current && <button className="link small" disabled={!!busy} onClick={() => run(lastText.current!.text, lastText.current!.name, lastText.current!.builtin)}>re-detect</button>}
         {busy && <span className="dim">{busy}</span>}
         {err && <span className="badtxt">{err}</span>}
       </div>
@@ -80,6 +97,8 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
             <b>{mission.name}</b> · {mission.source}, {mission.frame}, center {mission.center} · {mission.jd.length} states · {tdbToIso(mission.jd[0], false)} … {tdbToIso(mission.jd[mission.jd.length - 1], false)} TDB
             · C from {Math.min(...mission.C).toFixed(3)} to {Math.max(...mission.C).toFixed(3)}
             <label className="switch" style={{ marginLeft: 8 }}><input type="checkbox" checked={overlay} onChange={(e) => setOverlay(e.target.checked)} /> draw it on the screens</label>
+            <button className="small" style={{ marginLeft: 8 }} disabled={!!busy || !!appBusy} title="unload the mission: its trajectory, crossing marks and section link are removed (your word, point and maneuvers stay)"
+              onClick={() => { setMission(null); lastText.current = null; setErr(''); }}>✕ Remove mission</button>
           </div>
           <div className="small"><b>Symbolic word</b> ({mission.tokens.length} symbols; each sample classified at its own C)</div>
           <div className="mission-word">

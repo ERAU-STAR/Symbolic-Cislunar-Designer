@@ -98,8 +98,19 @@ can use either this coarse alphabet or the fine one.
 
 ## Using the app
 A start screen comes first; click the logo or **Start** to begin. The logo in the header takes you back to it.
-The header also holds the four screens and the **Missions** panel. A status bar at the bottom shows the current
-word, C and the regime.
+The header also holds the five screens, the **Missions** panel and **Save** / **Open…**. A status bar at the
+bottom shows the current word, C and the regime.
+
+**Save / Open…** keep a whole design in one JSON file and bring it back as it was:
+- the word, the "now" marker, C, the section piece and whether it is joined, the screen and the Regions / Graph
+  view;
+- the model switches, the epoch, hand-set phases, the horizon, z / ψ₃ and the IC mapping, fine or coarse
+  symbols, the color setting and the Earth-return radius;
+- the map window, the picked point and every maneuver of screen 5;
+- the mission: a built-in mission by its name (downloaded and processed again on opening), a loaded file with its
+  text, plus the detection threshold, the crossing in use and the overlay / fit switches.
+
+Maneuver-plan and trajectory JSON files from screens 4 and 5 are exports only; Open refuses them.
 
 ### 1 · Word
 Here you choose the energy and the word.
@@ -176,24 +187,33 @@ Here you see which initial conditions on the section realize the word.
 - **Missions**: when a mission is loaded, its crossings of the current section edge are drawn as purple
   diamonds. Hover over one for its date and C.
 - Click any point on the map to open its trajectory on screen 4.
+- **White and striped cells**: white is forbidden (no speed at this C: next to the zero-velocity curve, off the
+  plane for z ≠ 0, or everywhere the "energy" IC mapping lowers the speed). Striped cells have a velocity
+  pointing away from the target, so they are not trajectories into it; on a curved boundary (the lunar
+  ellipse, the L3–L4–L5 circle) this band moves with ψ₁ and is wide on long joined sections. A note under the
+  legend says which applies.
 
 ### 3 · Perturbations
 Here you see how the symbolic map of screen 2 changes with the dynamical model, the epoch, a phase angle, the
-out-of-plane angle ψ₃ or the height z.
+Jacobi constant C, the out-of-plane angle ψ₃ or the height z.
 - **Compare**: choose one axis. Eight panels by default (two rows of four); edit the list to add or remove.
   - **models**: any of the six models at the current epoch.
   - **epochs**: one model at offsets in days from the epoch (default 0 … 24.5 d in 3.5 d steps, about one lunar
     month).
   - **phases**: one phase angle of a model set by hand, the other angles at the epoch's values: f₀ (ER3BP), θ₂
     (HR4BP), θ₁ or θ₂ (QHR4BP eccentricity), θ₃ or θ₂ (QHR4BP inclination); default 0° … 315° in 45° steps.
+  - **C**: one model at offsets ΔC from the C of the word screen (default −0.03 … +0.02; the reference is
+    ΔC = 0). Each panel uses the partition and the speed of its own C on the same section curve and window, so
+    a larger C shows the accessible part shrinking (white) and the families moving; the panel title gives
+    the regime G⁽ᵏ⁾ and warns when the word is not admissible at that C.
   - **ψ₃** or **z**: one model at the listed values.
-- **Panels**: the same section, C, word, window, horizon and Earth-return radius as screen 2, at 97 × 97 or
+- **Panels**: the same section, C (except on the C axis), word, window, horizon and Earth-return radius as screen 2, at 97 × 97 or
   193 × 193. They are computed one after the other and kept in the device cache. A class has the same color in
   every panel.
 - **Reference and differences**: the reference panel (CR3BP, or the value 0, or any panel you choose) is
   outlined. "difference" colors each cell red where its class differs from the reference, gray where it is the
   same.
-- **Numbers**:
+- **Numbers** (forbidden and striped cells are left out):
   - a bar chart of the share of the accessible section that keeps the reference class;
   - a table of the area of the reference panel's main classes in every panel.
 - **Colors**: the same "Color by" setting as screen 2 (your word, class, class by ending).
@@ -202,7 +222,7 @@ out-of-plane angle ψ₃ or the height z.
 - **Point inspector**: click any panel. It lists the word of that point in every panel and draws the
   trajectories of all panels together in the rotating frame, each in its own color, with how each one ends.
   - **✓ Apply this point** makes it the point of the symbolic map, the trajectory and the maneuver screens.
-  - **Apply with \<panel\>** also switches the model, the epoch and z / ψ₃ to that panel's.
+  - **Apply with \<panel\>** also switches the model, the epoch, C and z / ψ₃ to that panel's.
 - **Export**: the panels with their titles and legend as a PNG, and the numbers as a CSV.
 
 Examples (Fig. 12 window, C = 3.1666, 97 × 97):
@@ -334,6 +354,8 @@ In VNB, V is the velocity relative to the body (Moon or Earth), N is the orbit n
 **Missions** (header) loads a mission:
 - **Built in**: Artemis I and Artemis II (NASA/JSC OEM files in `public/data/missions`).
 - **Load a file…**: any CCSDS OEM or JPL Horizons vector table.
+- **✕ Remove mission** unloads it: its trajectory, the crossing marks and the section link go away; the word, the
+  point and the maneuvers stay.
   - Earth- or Moon-centered, in km and km/s.
   - Time in UTC, TAI, TT or TDB (leap seconds are handled).
   - For Horizons, ask for a vector table (position and velocity) of the spacecraft with the Earth or the Moon
@@ -411,6 +433,19 @@ Limits:
   - maneuver detection;
   - Newton fitting (finite-difference Jacobian, step halving).
 
+### Speed
+Everything is computed in your own browser, in Web Workers (one per CPU core). GitHub Pages only sends the
+static files once, so other people using the site at the same time do not slow you down. What does take time:
+- the model: HFEM is the slowest, the CR3BP the fastest;
+- the number of maps: the Perturbations screen (8 panels), the 3D volume (up to 25 layers) and the
+  193 × 193 resolution;
+- an Earth-return radius: every trajectory then runs to the horizon;
+- an empty device cache (first time a map is computed, or after "Clear device cache");
+- the first download of each year of ephemeris for HFEM, and of the mission files;
+- the browser: a background tab, battery saving or a laptop on low power slows the workers down.
+
+The map status line gives the points propagated and the number of threads.
+
 ## Code map
 ```
 src/
@@ -470,6 +505,7 @@ Run a check with `npx tsx tests/<name>.ts`:
 | `maneuver_seq.ts` | the sequential design: with the default sides it equals the section-anchored plan, with all burns changing the past it equals the keep-the-end plan, and the Δv map reproduces the plan state for mixed sides |
 | `maneuver_back.ts`, `maneuver_anchored.ts` | backward and anchored plans: the section point is kept, burns re-apply exactly (1e-12 to 1e-15), the Δv map at a past burn reproduces the plan |
 | `earth_return.ts` | the Earth-return radius: off reproduces the default runs exactly; with GEO, 208 of 848 trajectories near the Artemis II entry (C = 2.2939) return within 30 d, none in the Fig. 12 window (perigees stay above ~79 000 km) |
+| `join_audit.ts`, `join_maps.ts`, `join_models.ts` | joined sections: 150 joined sections over 16 values of C, every point accessible with the target on one side and a part's source on the other; every sampled inward state starts with its part's source and the target in all six models (rate and numbers mappings; the energy mapping closes the sections next to the zero-velocity curve) |
 | `missions.ts`, `mission_fit.ts` | mission parsing and detected maneuvers (Artemis I: OPF 179, DRI 111, DRDB 138, RPF 292 m/s); deviation from the real trajectory with fitted burns |
 
 `validation/` holds the class map extracted from the paper's Fig. 12. `tests/app_data_gen.py` regenerates

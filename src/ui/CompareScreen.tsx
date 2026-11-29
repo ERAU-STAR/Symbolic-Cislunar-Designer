@@ -1,5 +1,5 @@
-// Screen 5: perturbation analysis. The same section map is computed along one axis (model, epoch, out-of-plane
-// angle psi3 or height z) and shown side by side with one color per class, a difference map against a reference
+// Screen 3: perturbation analysis. The same section map is computed along one axis (model, epoch, phase angle,
+// Jacobi constant C, out-of-plane angle psi3 or height z) and shown side by side with one color per class, a difference map against a reference
 // panel, the share of the section that keeps its class, the area of the main classes, and a point inspector.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { runMap, displayIndex, type MapState, type PointResult, type RunHandle } from '../core/mapEngine';
@@ -11,20 +11,22 @@ import { buildModel, ovKey, epochInfo, MODEL_LABEL, type PhaseOverride, type Epo
 import { makeDyn, type ModelKind, type ModelParams } from '../core/models';
 import { sectionOpts, type Slice } from '../core/icmap';
 import { classWord } from '../core/words';
-import { buildLegend, type Legend } from './palette';
+import { buildLegend, hatchCells, swatchBg, type Legend } from './palette';
+import { graphAt, NAMES } from '../core/symbols';
+import { regimeIndex } from '../core/constants';
 import { Sym, ColorBar, type Color } from './widgets';
 import { RegionView, FULL_VIEW } from './RegionView';
 import { phaseText } from './ModelPanel';
 import type { Pick } from './MapScreen';
 
-type Axis = 'model' | 'epoch' | 'phase' | 'psi3' | 'z';
+type Axis = 'model' | 'epoch' | 'phase' | 'C' | 'psi3' | 'z';
 type Angle = 'f0' | 'th1' | 'th2' | 'th3';
 const ANGLES: Record<ModelKind, Angle[]> = { cr3bp: [], er3bp: ['f0'], hr4bp: ['th2'], qhr4bp_ecc: ['th1', 'th2'], qhr4bp_inc: ['th3', 'th2'], hfem: [] };
 const ANGLE_LABEL: Record<Angle, string> = { f0: 'f₀', th1: 'θ₁', th2: 'θ₂', th3: 'θ₃' };
 const KINDS: ModelKind[] = ['cr3bp', 'er3bp', 'hr4bp', 'qhr4bp_ecc', 'qhr4bp_inc', 'hfem'];
 const SHORT: Record<ModelKind, string> = { cr3bp: 'CR3BP', er3bp: 'ER3BP', hr4bp: 'HR4BP', qhr4bp_ecc: 'QHR4BP-e', qhr4bp_inc: 'QHR4BP-i', hfem: 'HFEM' };
 // eight panels by default (two rows of four); the epochs span about one lunar month
-const DEFAULTS: Record<Exclude<Axis, 'model'>, string> = { epoch: '0, 3.5, 7, 10.5, 14, 17.5, 21, 24.5', phase: '0, 45, 90, 135, 180, 225, 270, 315', psi3: '-15, -10, -5, -2, 0, 2, 5, 10', z: '-0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02' };
+const DEFAULTS: Record<Exclude<Axis, 'model'>, string> = { epoch: '0, 3.5, 7, 10.5, 14, 17.5, 21, 24.5', phase: '0, 45, 90, 135, 180, 225, 270, 315', C: '-0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02', psi3: '-15, -10, -5, -2, 0, 2, 5, 10', z: '-0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02' };
 const RES = { quick: { base: 12, levels: 3, label: '97 × 97' }, standard: { base: 12, levels: 4, label: '193 × 193' } } as const;
 const keep = { axis: 'model' as Axis, kinds: [...KINDS], vals: { ...DEFAULTS }, kind: null as ModelKind | null, angle: 'th1' as Angle, res: 'quick' as keyof typeof RES, view: 'maps' as 'maps' | 'diff', ref: -1 };
 
@@ -35,9 +37,9 @@ interface Props {
   pick: Pick | null;
   color: Color; setColor: (c: Color) => void; setCoarse: (b: boolean) => void;
   /** apply a point (and optionally the panel's model, epoch and slice) to the other screens */
-  onApply: (p: Pick, panel?: { kind: ModelKind; jd: number; slice: Slice; ov: PhaseOverride | null }) => void;
+  onApply: (p: Pick, panel?: { kind: ModelKind; jd: number; slice: Slice; ov: PhaseOverride | null; C: number }) => void;
 }
-interface Panel { label: string; kind: ModelKind; jd: number; slice: Slice; value: number | string; angle?: { name: Angle; deg: number } }
+interface Panel { label: string; kind: ModelKind; jd: number; slice: Slice; C: number; value: number | string; angle?: { name: Angle; deg: number } }
 /** the phase override a panel runs with: the screen's hand-set phases, plus the panel's own angle on the phase axis */
 function panelOv(pn: Panel, ov: PhaseOverride | null | undefined, E: EpochInfo | null): PhaseOverride | null {
   if (pn.kind === 'hfem' || pn.kind === 'cr3bp') return null;
@@ -51,6 +53,7 @@ function panelOv(pn: Panel, ov: PhaseOverride | null | undefined, E: EpochInfo |
     case 'th2': return pn.kind === 'hr4bp' ? { ...base, hrPhase: pn.angle.deg / 360 } : pn.kind === 'qhr4bp_ecc' ? { ...base, ecc: [ecc[0], r] } : { ...base, inc: [inc[0], r] };
   }
 }
+const NOT_TRAJ = new Set(['forbidden', 'outgoing']); // cells without a trajectory into the target
 const isoDay = (jd: number) => new Date((jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' ');
 
 export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, pick, color, setColor, setCoarse, onApply }: Props) {
@@ -72,13 +75,21 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
 
   // the panels along the chosen axis
   const panels = useMemo<Panel[]>(() => {
-    if (axis === 'model') return kinds.map((k) => ({ label: SHORT[k], kind: k, jd, slice, value: SHORT[k] }));
-    const xs = vals[axis].split(/[,\s]+/).map(Number).filter((v) => Number.isFinite(v)).slice(0, 12);
-    if (axis === 'epoch') return xs.map((d) => ({ label: `${d >= 0 ? '+' : ''}${d} d`, kind, jd: jd + d, slice, value: d }));
-    if (axis === 'phase') return xs.map((v) => ({ label: `${ANGLE_LABEL[pangle]} = ${v}°`, kind: pkind, jd, slice, value: v, angle: { name: pangle, deg: v } }));
-    if (axis === 'psi3') return xs.map((v) => ({ label: `ψ₃ = ${v}°`, kind, jd, slice: { ...slice, psi3: v }, value: v }));
-    return xs.map((v) => ({ label: `z = ${v}`, kind, jd, slice: { ...slice, z: v }, value: v }));
-  }, [axis, kinds, vals, kind, pkind, pangle, jd, slice]);
+    if (axis === 'model') return kinds.map((k) => ({ label: SHORT[k], kind: k, jd, slice, C, value: SHORT[k] }));
+    const xs = vals[axis].split(/[,\s]+/).filter(Boolean).map(Number).filter((v) => Number.isFinite(v)).slice(0, 12);
+    if (axis === 'epoch') return xs.map((d) => ({ label: `${d >= 0 ? '+' : ''}${d} d`, kind, jd: jd + d, slice, C, value: d }));
+    if (axis === 'phase') return xs.map((v) => ({ label: `${ANGLE_LABEL[pangle]} = ${v}°`, kind: pkind, jd, slice, C, value: v, angle: { name: pangle, deg: v } }));
+    // Jacobi constant: offsets from the C of the word screen (the reference is the offset 0)
+    if (axis === 'C') return xs.map((d) => { const c = +(C + d).toFixed(6); return { label: `C = ${c.toFixed(4)}`, kind, jd, slice, C: c, value: d }; });
+    if (axis === 'psi3') return xs.map((v) => ({ label: `ψ₃ = ${v}°`, kind, jd, slice: { ...slice, psi3: v }, C, value: v }));
+    return xs.map((v) => ({ label: `z = ${v}`, kind, jd, slice: { ...slice, z: v }, C, value: v }));
+  }, [axis, kinds, vals, kind, pkind, pangle, jd, slice, C]);
+  // the word may not be admissible at a panel's C (a neck closes or a region splits)
+  const wordOk = (c: number) => {
+    const g = graphAt(regimeIndex(c)), w = [...[...userB].reverse(), ...user.slice(1)];
+    for (let q = anySrc ? 2 : 1; q < w.length; q++) if (!g.adj.get(w[q - 1])?.has(w[q])) return `${NAMES[w[q - 1]]} → ${NAMES[w[q]]} is not admissible here`;
+    return '';
+  };
   // reference: CR3BP for models, the value 0 for the other axes, else the first panel
   const refAuto = Math.max(0, panels.findIndex((p) => p.value === 0 || p.value === 'CR3BP'));
   const ref = refIdx >= 0 && refIdx < panels.length ? refIdx : refAuto;
@@ -90,7 +101,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   const [tick, setTick] = useState(0);
   const runId = useRef(0);
   const cur = useRef<RunHandle | null>(null);
-  const runKey = JSON.stringify([panels.map((p) => [p.kind, p.jd, p.slice, p.angle]), C, user, userB, piece.shape.id, piece.s0, piece.s1, piece.sign, W, horizonDays, retKm, anySrc, res, ovKey(ov)]);
+  const runKey = JSON.stringify([panels.map((p) => [p.kind, p.jd, p.slice, p.angle, p.C]), user, userB, piece.shape.id, piece.s0, piece.s1, piece.sign, W, horizonDays, retKm, anySrc, res, ovKey(ov)]);
   const [ranKey, setRanKey] = useState('');
   const paramsRef = useRef<(ModelParams | null)[]>([]);
   const compute = async () => {
@@ -108,7 +119,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         const dyn = makeDyn(params); paramsRef.current[k] = params;
         const mkey = pn.kind === 'cr3bp' ? 'cr3bp' : `${pn.kind}@${pn.jd.toFixed(5)}@h${horizonDays}${ovKey(pov)}`;
         const h = runMap({
-          C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes: 'spsi', fixed: { s: 0, psi2: 0 },
+          C: pn.C, tEnd: horizonDays / TSTAR_DAYS, user, userB, piece, anySrc, retKm, axes: 'spsi', fixed: { s: 0, psi2: 0 },
           sopt: sectionOpts(pn.kind, dyn, pn.slice), win: W, base: RES[res].base, levels: RES[res].levels, model: params, modelKey: mkey,
         }, (s, m) => { if (id !== runId.current) return; out[k] = s; setStates([...out]); setTick((t) => t + 1); setMsg(`panel ${k + 1} of ${panels.length} (${pn.label}): ${m}`); });
         cur.current = h;
@@ -146,11 +157,11 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
     const same = keys.map((a) => {
       if (!a || !R || a.length !== R.length) return null;
       let s = 0, t = 0;
-      for (let q = 0; q < a.length; q++) if (a[q] !== null && R[q] !== null && a[q] !== 'forbidden' && R[q] !== 'forbidden') { t++; if (a[q] === R[q]) s++; }
+      for (let q = 0; q < a.length; q++) if (a[q] !== null && R[q] !== null && !NOT_TRAJ.has(a[q]!) && !NOT_TRAJ.has(R[q]!)) { t++; if (a[q] === R[q]) s++; }
       return t ? (100 * s) / t : null;
     });
     // the classes of the reference panel by area, then their area in every panel
-    const area = keys.map((a) => { const m = new Map<string, number>(); if (a) { let t = 0; for (const k of a) if (k && k !== 'forbidden') { m.set(k, (m.get(k) ?? 0) + 1); t++; } for (const [k, v] of m) m.set(k, (100 * v) / Math.max(1, t)); } return m; });
+    const area = keys.map((a) => { const m = new Map<string, number>(); if (a) { let t = 0; for (const k of a) if (k && !NOT_TRAJ.has(k)) { m.set(k, (m.get(k) ?? 0) + 1); t++; } for (const [k, v] of m) m.set(k, (100 * v) / Math.max(1, t)); } return m; });
     const top = R ? [...area[ref].entries()].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k]) => k) : [];
     return { keys, same, area, top };
   }, [legend, states, ref, tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -193,6 +204,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         }
         const off = new OffscreenCanvas(n, n); off.getContext('2d')!.putImageData(img, 0, 0);
         g.imageSmoothingEnabled = false; g.drawImage(off, 0, 0, S, S);
+        if (view === 'maps') hatchCells(g, n, (i, j) => { const q = displayIndex(st, i, j); return q >= 0 && st.res.get(q)?.kind === 'outgoing'; }, 0, 0, S, S);
       }
       const mk = probe ?? (pick ? { u: pick.psi1, v: pick.psi2 } : null);
       if (mk) {
@@ -215,9 +227,9 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
     return panels.map((pn, k) => {
       const params = paramsRef.current[k]; if (!params) return null;
       const dyn = makeDyn(params);
-      const s0 = sectionStateOn(piece, probe.u, probe.v, C, sectionOpts(pn.kind, dyn, pn.slice));
+      const s0 = sectionStateOn(piece, probe.u, probe.v, pn.C, sectionOpts(pn.kind, dyn, pn.slice));
       if (!s0) return null;
-      const r = propagate(s0, { tEnd: horizonDays / TSTAR_DAYS, C, dyn, record: true, hMax: 0.01, retKm });
+      const r = propagate(s0, { tEnd: horizonDays / TSTAR_DAYS, C: pn.C, dyn, record: true, hMax: 0.01, retKm });
       return { x: r.P!.map((q) => q[0]), y: r.P!.map((q) => q[1]), color: PCOL[k % PCOL.length], days: r.tEnd * TSTAR_DAYS, status: r.status };
     });
   }, [probe, panels, piece, C, horizonDays, retKm, tick]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -246,8 +258,8 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   // exports
   const csv = () => {
     if (!stats) return;
-    const rows = [['panel', 'model', 'epoch_TDB', 'z', 'psi3_deg', 'same_class_as_reference_pct', ...stats.top.map((k) => `area_pct: ${k}`)]];
-    panels.forEach((p, k) => rows.push([p.label, p.kind, isoDay(p.jd), String(p.slice.z), String(p.slice.psi3), stats.same[k] === null ? '' : stats.same[k]!.toFixed(2), ...stats.top.map((t) => (stats.area[k].get(t) ?? 0).toFixed(2))]));
+    const rows = [['panel', 'model', 'epoch_TDB', 'C', 'z', 'psi3_deg', 'same_class_as_reference_pct', ...stats.top.map((k) => `area_pct: ${k}`)]];
+    panels.forEach((p, k) => rows.push([p.label, p.kind, isoDay(p.jd), p.C.toFixed(6), String(p.slice.z), String(p.slice.psi3), stats.same[k] === null ? '' : stats.same[k]!.toFixed(2), ...stats.top.map((t) => (stats.area[k].get(t) ?? 0).toFixed(2))]));
     const blob = new Blob([rows.map((r) => r.map((c) => (/[",]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n')], { type: 'text/csv' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `perturbation_${axis}_C${C.toFixed(4)}.csv`; a.click();
   };
@@ -256,7 +268,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
     const lw = 520, Wd = cols * (P + pad) + pad + lw, Hd = top + rows * (P + pad + 30) + pad;
     const c = document.createElement('canvas'); c.width = Wd; c.height = Math.max(Hd, 900);
     const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = '#0f172a'; g.font = 'bold 28px system-ui'; g.fillText(`Symbolic maps by ${axis === 'model' ? 'model' : axis === 'epoch' ? `epoch (${SHORT[kind]})` : axis === 'psi3' ? 'ψ₃' : 'z'} · C = ${C.toFixed(4)}`, pad, 44);
+    g.fillStyle = '#0f172a'; g.font = 'bold 28px system-ui'; g.fillText(`Symbolic maps by ${axis === 'model' ? 'model' : axis === 'epoch' ? `epoch (${SHORT[kind]})` : axis === 'psi3' ? 'ψ₃' : axis === 'C' ? `Jacobi constant (${SHORT[kind]})` : 'z'}${axis === 'C' ? '' : ` · C = ${C.toFixed(4)}`}`, pad, 44);
     panels.forEach((pn, k) => {
       const cv = canvases.current[k]; if (!cv) return;
       const x = pad + (k % cols) * (P + pad), y = top + Math.floor(k / cols) * (P + pad + 30) + 34;
@@ -286,6 +298,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
                 {k === ref ? <span className="dim"> · reference</span> : stats?.same[k] != null && <span className="dim"> · {stats.same[k]!.toFixed(1)} % same</span>}
                 {axis === 'epoch' && <div className="dim">{isoDay(pn.jd)} TDB</div>}
                 {phaseOf(pn) && <div className="dim">{phaseOf(pn)}</div>}
+                {axis === 'C' && <div className="dim">{pn.value === 0 ? 'C of the word screen' : `ΔC = ${Number(pn.value) > 0 ? '+' : ''}${pn.value}`} · G<sup>({graphAt(regimeIndex(pn.C)).regime})</sup>{wordOk(pn.C) && <span className="badtxt"> · {wordOk(pn.C)}</span>}</div>}
               </div>
               <canvas ref={(el) => { canvases.current[k] = el; }} style={{ width: S, height: S, cursor: 'crosshair' }} onClick={clickPanel} />
               {errs[k] && <div className="badtxt small">{errs[k]}</div>}
@@ -297,7 +310,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         {legend && view === 'maps' && (
           <div className="cmp-legend">
             {legend.entries.filter((e) => !e.sub).slice(0, 16).map((e) => (
-              <span key={e.key} className="lg"><span className="sw" style={{ background: `rgb(${e.rgb.join(',')})` }} />
+              <span key={e.key} className="lg"><span className="sw" style={{ background: swatchBg(e.key, e.rgb) }} />
                 <span className="lt">{e.label.split(' ').map((w, q) => (w === '…' ? <span key={q}>…</span> : <Sym key={q} name={w} />))}</span></span>
             ))}
           </div>
@@ -326,7 +339,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         <div className="row small">
           <span>Compare</span>
           <div className="seg">
-            {(['model', 'epoch', 'phase', 'psi3', 'z'] as Axis[]).map((a) => <button key={a} className={axis === a ? 'on' : ''} onClick={() => setAxis(a)}>{a === 'model' ? 'models' : a === 'epoch' ? 'epochs' : a === 'phase' ? 'phases' : a === 'psi3' ? 'ψ₃' : 'z'}</button>)}
+            {(['model', 'epoch', 'phase', 'C', 'psi3', 'z'] as Axis[]).map((a) => <button key={a} className={axis === a ? 'on' : ''} onClick={() => setAxis(a)} title={a === 'C' ? 'the Jacobi constant (energy) around the C of the word screen' : undefined}>{a === 'model' ? 'models' : a === 'epoch' ? 'epochs' : a === 'phase' ? 'phases' : a === 'C' ? 'C' : a === 'psi3' ? 'ψ₃' : 'z'}</button>)}
           </div>
         </div>
         {axis === 'model' ? (
@@ -346,10 +359,11 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
                 <span className="dim">the other angles stay at the epoch's{ov ? ' (or hand-set)' : ''} values</span>
               </div>
             )}
-            <label className="row small">{axis === 'epoch' ? 'days from the epoch' : axis === 'phase' ? `${ANGLE_LABEL[pangle]} values [deg]` : axis === 'psi3' ? 'ψ₃ values [deg]' : 'z values [ndim]'}
+            <label className="row small">{axis === 'epoch' ? 'days from the epoch' : axis === 'C' ? `ΔC from C = ${C.toFixed(4)}` : axis === 'phase' ? `${ANGLE_LABEL[pangle]} values [deg]` : axis === 'psi3' ? 'ψ₃ values [deg]' : 'z values [ndim]'}
               <input type="text" value={vals[axis]} style={{ width: 210 }} onChange={(e) => setVals({ ...vals, [axis]: e.target.value })} />
             </label>
             {axis === 'epoch' && kind === 'cr3bp' && <div className="warn small">The CR3BP has no epoch: every panel is the same.</div>}
+            {axis === 'C' && <div className="dim small">Every panel keeps the section curve, side and window of screen 2; a larger C shrinks the accessible part (white) and can close the L1 / L2 necks. The partition is taken at each panel's own C.</div>}
           </>
         )}
         <ColorBar c={color} set={setColor} coarse={coarse} setCoarse={setCoarse} />
@@ -413,8 +427,8 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
               <button className="link small" onClick={() => setProbe(null)}>clear</button></div>
             <div className="row">
               <button className="primary" onClick={() => { onApply({ psi1: probe.u, psi2: probe.v }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} is now the point of the symbolic map, the trajectory and the maneuvers.`); setProbe(null); }} title="the symbolic map, the trajectory and the maneuver screens use this point (model and epoch unchanged)">✓ Apply this point</button>
-              {panels[probe.k] && <button onClick={() => { const pn = panels[probe.k]; onApply({ psi1: probe.u, psi2: probe.v }, { kind: pn.kind, jd: pn.jd, slice: pn.slice, ov: panelOv(pn, ov, phases[pn.jd.toFixed(6)] ?? null) }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} with ${pn.label} is now used by the other screens.`); setProbe(null); }}
-                title="also switch the model, epoch and z / ψ₃ to the panel's">Apply with {panels[probe.k].label}</button>}
+              {panels[probe.k] && <button onClick={() => { const pn = panels[probe.k]; onApply({ psi1: probe.u, psi2: probe.v }, { kind: pn.kind, jd: pn.jd, slice: pn.slice, ov: panelOv(pn, ov, phases[pn.jd.toFixed(6)] ?? null), C: pn.C }); setApplied(`ψ₁ = ${probe.u.toFixed(4)}, ψ₂ = ${probe.v.toFixed(4)} with ${pn.label} is now used by the other screens.`); setProbe(null); }}
+                title="also switch the model, epoch, C and z / ψ₃ to the panel's">Apply with {panels[probe.k].label}</button>}
             </div>
             <table className="small"><tbody>
               {panels.map((pn, k) => (
@@ -424,7 +438,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
             </tbody></table>
           </div>
         )}
-        <div className="dim small">Uses the section, C, word, window, horizon, z / ψ₃ and Earth-return radius of screen 2; epochs and phases from the model box. A class is the paper's class word (up to the first exit from the lunar region); "% same" counts the accessible grid cells whose class equals the reference panel's.</div>
+        <div className="dim small">Uses the section, C (except on the C axis), word, window, horizon, z / ψ₃ and Earth-return radius of screen 2; epochs and phases from the model box. A class is the paper's class word (up to the first exit from the lunar region); "% same" counts the accessible grid cells whose class equals the reference panel's.</div>
       </div>
     </div>
   );

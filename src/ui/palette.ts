@@ -8,6 +8,31 @@ export type Scheme = 'distinct' | 'branch' | 'ending';
 type RGB = [number, number, number];
 export const FORBIDDEN_RGB: [number, number, number] = [255, 255, 255];
 export const OUTGOING_RGB: [number, number, number] = [233, 229, 245];
+/** legend swatch of the outgoing cells: the same stripes as on the maps */
+export const OUTGOING_CSS = 'repeating-linear-gradient(135deg, rgb(233,229,245) 0 3px, rgba(91,80,140,0.55) 3px 4.5px)';
+export const swatchBg = (key: string, rgb: number[]) => (key === 'outgoing' ? OUTGOING_CSS : `rgb(${rgb.join(',')})`);
+/** Stripes over the cells whose velocity points away from the target (not sampled), so they are not mistaken for
+ *  missing or forbidden (white) cells. Cells are given in map index order (i along x, j upward). */
+export function hatchCells(g: CanvasRenderingContext2D, n: number, isOut: (i: number, j: number) => boolean, x0: number, y0: number, pw: number, ph: number) {
+  const cx = pw / n, cy = ph / n;
+  g.save(); g.beginPath();
+  let any = false;
+  for (let j = 0; j < n; j++) {
+    let i = 0;
+    while (i < n) {
+      if (!isOut(i, j)) { i++; continue; }
+      let e = i; while (e + 1 < n && isOut(e + 1, j)) e++;
+      g.rect(x0 + i * cx, y0 + ph - (j + 1) * cy, (e - i + 1) * cx, cy + 0.3); any = true; i = e + 1;
+    }
+  }
+  if (any) {
+    g.clip();
+    g.strokeStyle = 'rgba(91, 80, 140, 0.5)'; g.lineWidth = 1; g.beginPath();
+    for (let d = -ph; d < pw; d += 6) { g.moveTo(x0 + d, y0 + ph); g.lineTo(x0 + d + ph, y0); }
+    g.stroke();
+  }
+  g.restore();
+}
 
 const FAMILY: [RegExp, [number, number, number]][] = [
   [/⊕$/, [22, 150, 70]], // came back inside the Earth-return radius

@@ -117,7 +117,20 @@ export function joinedSection(pc: Piece, src: number, tgt: number, C: number): {
     }
     if (!grew) break;
   }
+  // one range for the same joined section whichever part was selected (X_T -> M_R and X_B -> M_R both give
+  // [-59, 59] rather than [-59, 59] and [301, 419]): the middle of the range within [-180, 180)
+  if (sh.periodic) {
+    const mid = (parts[0].s0 + parts[parts.length - 1].s1) / 2, sh360 = 360 * Math.floor((mid + 180) / 360);
+    if (sh360) for (const q of parts) { q.s0 -= sh360; q.s1 -= sh360; }
+  }
   return { piece: { shape: sh, s0: parts[0].s0, s1: parts[parts.length - 1].s1, sign: pc.sign }, parts };
+}
+
+/** s moved by whole turns into [s0, s1] of a periodic piece (unchanged if no turn fits) */
+export function wrapInto(pc: { shape: Shape; s0: number; s1: number }, s: number): number {
+  if (!pc.shape.periodic) return s;
+  for (const k of [0, -360, 360, -720, 720]) if (s + k >= pc.s0 - 1e-9 && s + k <= pc.s1 + 1e-9) return s + k;
+  return s;
 }
 
 export function widest(pieces: Piece[]): Piece | null {
