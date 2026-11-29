@@ -16,6 +16,11 @@ import { graphAt, NAMES } from '../core/symbols';
 import { regimeIndex } from '../core/constants';
 import { Sym, ColorBar, type Color } from './widgets';
 import { RegionView, FULL_VIEW } from './RegionView';
+import { ExportDialog } from './ExportDialog';
+import { mapFigure, trajFigure, type FigStyle } from './figure';
+import { panelOf, legendItems, resultsOf, figureMeta, resolutionOf, windowOf, refBlock } from './figData';
+import { refTrajectory } from '../core/record';
+import { tdbToIso } from '../core/mission';
 import { phaseText } from './ModelPanel';
 import type { Pick } from './MapScreen';
 
@@ -28,7 +33,11 @@ const SHORT: Record<ModelKind, string> = { cr3bp: 'CR3BP', er3bp: 'ER3BP', hr4bp
 // eight panels by default (two rows of four); the epochs span about one lunar month
 const DEFAULTS: Record<Exclude<Axis, 'model'>, string> = { epoch: '0, 3.5, 7, 10.5, 14, 17.5, 21, 24.5', phase: '0, 45, 90, 135, 180, 225, 270, 315', C: '-0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02', psi3: '-15, -10, -5, -2, 0, 2, 5, 10', z: '-0.03, -0.02, -0.01, -0.005, 0, 0.005, 0.01, 0.02' };
 const RES = { quick: { base: 12, levels: 3, label: '97 × 97' }, standard: { base: 12, levels: 4, label: '193 × 193' } } as const;
-const keep = { axis: 'model' as Axis, kinds: [...KINDS], vals: { ...DEFAULTS }, kind: null as ModelKind | null, angle: 'th1' as Angle, res: 'quick' as keyof typeof RES, view: 'maps' as 'maps' | 'diff', ref: -1 };
+const keep = { axis: 'model' as Axis, kinds: [...KINDS], vals: { ...DEFAULTS }, kind: null as ModelKind | null, angle: 'th1' as Angle, res: 'quick' as keyof typeof RES, view: 'maps' as 'maps' | 'diff', ref: -1, autorun: false };
+/** restore the panel setup saved with a figure; autorun computes it on opening (from the restored cache) */
+export function setCompareKeep(k: Partial<typeof keep>) {
+  Object.assign(keep, k, { vals: { ...DEFAULTS, ...(k.vals ?? {}) } });
+}
 
 interface Props {
   C: number; user: number[]; userB: number[]; piece: Piece; win: Window | null; slice: Slice; horizonDays: number;
@@ -38,6 +47,7 @@ interface Props {
   color: Color; setColor: (c: Color) => void; setCoarse: (b: boolean) => void;
   /** apply a point (and optionally the panel's model, epoch and slice) to the other screens */
   onApply: (p: Pick, panel?: { kind: ModelKind; jd: number; slice: Slice; ov: PhaseOverride | null; C: number }) => void;
+  design?: () => object;
 }
 interface Panel { label: string; kind: ModelKind; jd: number; slice: Slice; C: number; value: number | string; angle?: { name: Angle; deg: number } }
 /** the phase override a panel runs with: the screen's hand-set phases, plus the panel's own angle on the phase axis */
@@ -56,7 +66,7 @@ function panelOv(pn: Panel, ov: PhaseOverride | null | undefined, E: EpochInfo |
 const NOT_TRAJ = new Set(['forbidden', 'outgoing']); // cells without a trajectory into the target
 const isoDay = (jd: number) => new Date((jd - 2440587.5) * 86400000).toISOString().slice(0, 16).replace('T', ' ');
 
-export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, pick, color, setColor, setCoarse, onApply }: Props) {
+export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, retKm, coarse, anySrc, srcAlias, modelKind, jd, ov, pick, color, setColor, setCoarse, onApply, design }: Props) {
   const mode = color.by === 'match' ? 'match' as const : 'classes' as const, scheme = color.by === 'ending' ? 'ending' as const : 'distinct' as const;
   const [axis, setAxisS] = useState<Axis>(keep.axis);
   const [kinds, setKinds] = useState<ModelKind[]>(keep.kinds);
@@ -131,6 +141,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
     if (id === runId.current) setMsg(`done: ${panels.length} panels`);
   };
   useEffect(() => () => { runId.current++; cur.current?.cancel(); }, []);
+  useEffect(() => { if (keep.autorun) { keep.autorun = false; compute(); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const stale = ranKey !== '' && ranKey !== runKey;
 
   // one legend for all panels, so a class has the same color everywhere
@@ -286,9 +297,53 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
     const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `perturbation_${axis}_C${C.toFixed(4)}.png`; a.click();
   };
 
+  // ---------------------------------------------------------------- publication figures
+  const [exp, setExp] = useState<null | 'grid' | 'traj'>(null);
+  const diffColor = (k: number) => (i: number, j: number) => {
+    const st = states[k], K = stats?.keys[k], R = stats?.keys[ref];
+    if (view !== 'diff' || !st || !K || !R || k === ref) return null;
+    const a = K[j * st.n1 + i], b = R[j * st.n1 + i];
+    return a === null || b === null ? [235, 235, 235] : a === 'forbidden' ? [255, 255, 255] : a === 'outgoing' ? null : a === b ? [214, 219, 226] : [220, 38, 38];
+  };
+  const figGrid = (st: FigStyle) => {
+    if (!legend || !states.some(Boolean)) return null;
+    const ps = panels.map((pn, k) => (states[k] ? panelOf(states[k]!, legend, { title: `${pn.label}${k === ref ? ' (reference)' : stats?.same[k] != null ? ` · ${stats.same[k]!.toFixed(0)} % same` : ''}`, pick: pick ? { u: pick.psi1, v: pick.psi2 } : null }, diffColor(k)) : null)).filter(Boolean) as ReturnType<typeof panelOf>[];
+    const items = view === 'diff' ? [{ label: 'same class as the reference', rgb: [214, 219, 226] }, { label: 'different class', rgb: [220, 38, 38] }, { label: 'forbidden at this C', rgb: [255, 255, 255] }] : legendItems(legend);
+    return mapFigure(ps, items, st, piece.shape.label, 'ψ₂ [deg]', st.widthMm < 120 ? 2 : 4);
+  };
+  const figTraj = (st: FigStyle) => {
+    if (!trajs) return null;
+    const ex = panels.map((pn, k) => (trajs[k] ? { x: trajs[k]!.x, y: trajs[k]!.y, color: trajs[k]!.color, label: pn.label } : null)).filter(Boolean) as { x: number[]; y: number[]; color: string; label: string }[];
+    if (!ex.length) return null;
+    return trajFigure({ C, x: ex[0].x, y: ex[0].y, start: 0, extra: ex, section: piece }, st, NAMES);
+  };
+  const panelInfo = () => panels.map((pn, k) => ({ label: pn.label, model: pn.kind, epoch_tdb: pn.kind === 'cr3bp' ? null : tdbToIso(pn.jd), epoch_jd_tdb: pn.jd, C: pn.C, z: pn.slice.z, psi3_deg: pn.slice.psi3, ic_mapping: pn.slice.mapping, phase_override: panelOv(pn, ov, phases[pn.jd.toFixed(6)] ?? null), phases: phaseOf(pn) || null, same_class_pct: stats?.same[k] ?? null, reference: k === ref }));
+  const figRecord = async (fk: 'grid' | 'traj', o: { results: boolean; refs: boolean; file: string; format: string; style: object; dpi: number }) => {
+    const st0 = states.find(Boolean)!;
+    const pt = probe ? { u: probe.u, v: probe.v } : pick ? { u: pick.psi1, v: pick.psi2 } : null;
+    const refs: object[] = [];
+    if (o.refs && pt) panels.forEach((pn, k) => {
+      const params = paramsRef.current[k]; if (!params) return;
+      const dyn = makeDyn(params), s0 = sectionStateOn(piece, pt.u, pt.v, pn.C, sectionOpts(pn.kind, dyn, pn.slice));
+      if (s0) refs.push(refTrajectory(dyn, s0, pn.C, horizonDays / TSTAR_DAYS, retKm, pn.label, { model: pn.kind, epoch_jd_tdb: pn.jd, s_or_psi1: pt.u, psi2_deg: pt.v, z: pn.slice.z, psi3_deg: pn.slice.psi3, horizon_days: horizonDays }));
+    });
+    return {
+      ...(design?.() ?? {}), purpose: 'figure', screen: 'cmp',
+      figure: figureMeta(fk === 'grid' ? 'perturbation panels' : 'trajectories of one point in every panel', o, {
+        axis, C_ref: C, panels: panelInfo(), point: pt, window: st0 ? windowOf(st0) : null, resolution: st0 ? resolutionOf(st0) : null,
+        horizon_days: horizonDays, view, joined_section: anySrc, color: { by: color.by, classes: color.max, depth: color.depth, symbols: coarse ? 'coarse' : 'fine' },
+      }),
+      compare: { axis, kinds, vals, kind, angle, res, view, ref: refIdx },
+      results: o.results && fk === 'grid' ? resultsOf(states.filter(Boolean) as MapState[]) : undefined,
+      reference_trajectories: refs.length ? refBlock(refs, { per_item: 'model and epoch are given in each item' }) : undefined,
+    };
+  };
+  const figBase = `perturbations_${axis}${axis === 'model' ? '' : `_${SHORT[axis === 'phase' ? pkind : kind]}`}_C${C.toFixed(4)}`;
+
   const done = states.filter(Boolean).length;
   return (
     <div className="cmp-screen">
+      {exp && <ExportDialog kind={exp} base={exp === 'grid' ? figBase : `${figBase}_trajectories`} build={exp === 'grid' ? figGrid : figTraj} record={(o) => figRecord(exp, o)} onClose={() => setExp(null)} />}
       <div className="cmp-main">
         <div className="cmp-grid">
           {panels.map((pn, k) => (
@@ -318,7 +373,8 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
         {view === 'diff' && <div className="small"><span className="sw inl" style={{ background: 'rgb(214,219,226)' }} /> same class as the reference · <span className="sw inl" style={{ background: 'rgb(220,38,38)' }} /> different class</div>}
         {probe && trajs && (
           <div className="cmp-traj">
-            <div className="small"><b>Trajectories of the point</b> (rotating frame, forward over the horizon; the dot is the end)</div>
+            <div className="small row"><b>Trajectories of the point</b> <span className="dim">(rotating frame, forward over the horizon; the dot is the end)</span>
+              <button className="small" style={{ marginLeft: 'auto' }} onClick={() => setExp('traj')}>Export figure…</button></div>
             <div className="cmp-traj-row">
               <div className="cmp-traj-view">
                 <RegionView C={C} multi={trajs.filter(Boolean).map((t) => ({ x: t!.x, y: t!.y, color: t!.color }))} initialView={FULL_VIEW} />
@@ -414,7 +470,8 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
               </table>
             </div>
             <div className="row">
-              <button onClick={png}>Download figure (PNG)</button>
+              <button className="primary" onClick={() => setExp('grid')} title="the panels with their titles and one legend, as PDF / SVG / PNG, with a settings file">Export figure…</button>
+              <button onClick={png}>Quick PNG</button>
               <button onClick={csv}>Download numbers (CSV)</button>
             </div>
           </>

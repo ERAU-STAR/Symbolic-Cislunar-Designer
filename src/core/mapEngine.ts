@@ -163,7 +163,7 @@ export function cacheKey(p: MapParams) {
   if (p.custom) return JSON.stringify([ENGINE_VERSION, 'custom', p.custom.key, p.modelKey, +p.tEnd.toFixed(4), p.custom.maxSym, p.win, p.base, p.levels, p.retKm ?? 0]);
   return JSON.stringify([ENGINE_VERSION, p.modelKey, +p.C.toFixed(6), +p.tEnd.toFixed(4), p.user, p.userB, p.piece.shape.id, p.piece.sign, p.sopt, p.axes, p.axes === 'zpsi3' ? p.fixed : null, p.win, p.base, p.levels, !!p.anySrc, p.retKm ?? 0]);
 }
-interface Stored {
+export interface Stored {
   level: number;
   src: Int32Array;
   idx: Int32Array;
@@ -175,7 +175,7 @@ interface Stored {
   btok: Int8Array[];
   bst: Uint8Array;
 }
-function pack(s: MapState): Stored {
+export function pack(s: MapState): Stored {
   const idx = Int32Array.from(s.res.keys());
   const n = idx.length;
   const out: Stored = { level: s.level, src: s.src.slice(), idx, kind: new Uint8Array(n), status: new Uint8Array(n), tEnd: new Float32Array(n), tok: [], tim: [], btok: [], bst: new Uint8Array(n) };

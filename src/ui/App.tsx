@@ -20,6 +20,11 @@ import { edgePieces, widest, sectionStateOn, joinedSection, wrapInto, type Windo
 import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
+import { APP_VERSION, decodeStored, type PackedMap } from '../core/record';
+import { cachePut } from '../core/cache';
+import { setMapKeep } from './MapScreen';
+import { colorRegistry, setColorRegistry } from './palette';
+import { setCompareKeep } from './CompareScreen';
 
 type Screen = 'word' | 'map' | 'traj' | 'man' | 'cmp';
 
@@ -51,6 +56,7 @@ export function App() {
   const [fitBurns, setFitBurns] = useState(true);
   const [missionBusy, setMissionBusy] = useState('');
   const [missionSrc, setMissionSrc] = useState<MissionSource | null>(null);
+  const [nonce, setNonce] = useState(0); // remounts the screens after opening a design
 
   const graph = useMemo(() => graphAt(regimeIndex(C)), [C]);
   const allowed = useMemo(() => {
@@ -216,14 +222,26 @@ export function App() {
   // ---------------------------------------------------------------- save / open the whole design
   const fileIn = useRef<HTMLInputElement>(null);
   const [ioMsg, setIoMsg] = useState('');
+  /** the whole design as saved by Save (and inside every figure settings file), with a readable summary */
+  const designOf = () => ({
+    app: 'symbolic-cislunar-designer', kind: 'design', version: APP_VERSION, saved: new Date().toISOString(),
+    screen, view, C, word: word.map((i) => NAMES[i]), present: p,
+    piece: rawPiece ? { shape: rawPiece.shape.id, sign: rawPiece.sign, s0: rawPiece.s0, s1: rawPiece.s1 } : null, joined,
+    perturb, epoch, phaseOv, horizonDays, slice, coarse, color, retKm, win, pick, burns,
+    mission: missionSrc ? { ...missionSrc, crossingJd: crossing?.jd ?? null, overlay: missionOverlay, fit: fitBurns } : null,
+    class_colors: colorRegistry(),
+    summary: {
+      model: model.name, model_kind: model.kind, epoch_tdb: anyPert ? epoch : null, epoch_jd_tdb: anyPert ? jd : null,
+      phases: phase || null, phases_set_by_hand: phaseOv,
+      C_ref: C, section: word.length >= 2 ? `${NAMES[src]} -> ${NAMES[tgt]}` : null,
+      boundary: piece ? { curve: piece.shape.id, coordinate: piece.shape.label, range: [piece.s0, piece.s1], target_side: piece.sign, joined_parts: joinOn ? jsec!.parts.map((q) => ({ src: NAMES[q.src], range: [q.s0, q.s1] })) : null } : null,
+      word_future: userF.map((i) => NAMES[i]), word_past_reversed: userB.map((i) => NAMES[i]),
+      z_ndim: slice.z, psi3_deg: slice.psi3, ic_mapping: slice.mapping, horizon_days: horizonDays,
+      earth_return_km: retKm || null, symbols: coarse ? 'coarse' : 'fine', app_version: APP_VERSION,
+    },
+  });
   const saveDesign = () => {
-    const d = {
-      app: 'symbolic-cislunar-designer', kind: 'design', version: '0.20', saved: new Date().toISOString(),
-      screen, view, C, word: word.map((i) => NAMES[i]), present: p,
-      piece: rawPiece ? { shape: rawPiece.shape.id, sign: rawPiece.sign, s0: rawPiece.s0, s1: rawPiece.s1 } : null, joined,
-      perturb, epoch, phaseOv, horizonDays, slice, coarse, color, retKm, win, pick, burns,
-      mission: missionSrc ? { ...missionSrc, crossingJd: crossing?.jd ?? null, overlay: missionOverlay, fit: fitBurns } : null,
-    };
+    const d = designOf();
     const blob = new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = `design_${word.map((i) => NAMES[i].replace('_', '')).join('-') || 'empty'}_C${C.toFixed(4)}.json`; a.click();
@@ -258,6 +276,13 @@ export function App() {
       setFocus(null);
       const scr: Screen = ['word', 'map', 'cmp', 'traj', 'man'].includes(d.screen) ? d.screen : 'word';
       setScreen((scr === 'traj' || scr === 'man') && !d.pick ? 'map' : scr);
+      // a figure settings file: put its computed maps into the device cache and restore the screen's options,
+      // so the same figure appears without recomputing
+      if (Array.isArray(d.results)) for (const r of d.results as { key: string; data: PackedMap }[]) { try { await cachePut(r.key, decodeStored(r.data)); } catch { /* recompute instead */ } }
+      if (d.map_view) setMapKeep(d.map_view);
+      setColorRegistry(d.class_colors);
+      if (d.compare) setCompareKeep({ ...d.compare, autorun: true });
+      setNonce((k) => k + 1);
       setMission(null); setCrossing(null); setMissionSrc(null);
       if (d.mission) {
         const ms: MissionSource = { builtin: d.mission.builtin, name: d.mission.name, text: d.mission.text, thr: +d.mission.thr || 1 };
@@ -286,7 +311,7 @@ export function App() {
     <div className="app">
       {splash && <Splash onStart={() => setSplash(false)} />}
       <header>
-        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v0.20 · by Seur Gi Jo</span></div>
+        <div className="brand"><img className="brand-icon" src="brand/logo-icon.png" alt="" onClick={() => setSplash(true)} title="start screen" />Symbolic Cislunar Designer <span className="ver">v{APP_VERSION.replace(/\.0$/, '')} · by Seur Gi Jo</span></div>
         <nav>
           <button onClick={saveDesign} title="save the whole design (word, C, section, model, epoch, point, window, maneuvers, colors and the mission) to a file">Save</button>
           <button onClick={() => fileIn.current?.click()} title="open a saved design file">Open…</button>
@@ -333,7 +358,7 @@ export function App() {
 
       {screen === 'map' && canMap && (
         <main className="full">
-          <MapScreen join={jsec && jsec.parts.length > 1 ? { piece: jsec.piece, parts: jsec.parts, on: joined, set: (b) => { setJoined(b); setWin(null); } } : null} C={C} user={userF} userB={userB} pieces={pieces} pieceIdx={pieceIdx} setPieceIdx={setPieceIdx} horizonDays={horizonDays} setHorizonDays={setHorizonDays} coarse={coarse} setCoarse={setCoarse}
+          <MapScreen key={nonce} design={designOf} join={jsec && jsec.parts.length > 1 ? { piece: jsec.piece, parts: jsec.parts, on: joined, set: (b) => { setJoined(b); setWin(null); } } : null} C={C} user={userF} userB={userB} pieces={pieces} pieceIdx={pieceIdx} setPieceIdx={setPieceIdx} horizonDays={horizonDays} setHorizonDays={setHorizonDays} coarse={coarse} setCoarse={setCoarse}
             win={win} setWin={setWin} pick={pick} onPick={(p) => { setPick(p); setScreen('traj'); }}
             modelKind={model.kind!} modelName={model.name} jd={jd} phase={phase} ov={phaseOv}
             modelControls={controls} retKm={retKm}
@@ -343,7 +368,7 @@ export function App() {
 
       {screen === 'traj' && pick && (
         <main className="full">
-          <TrajScreen C={C} pick={pick} piece={piece!} horizonDays={horizonDays} user={userF3} userB={userB3} coarse={coarse} modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
+          <TrajScreen key={nonce} design={designOf} C={C} pick={pick} piece={piece!} horizonDays={horizonDays} user={userF3} userB={userB3} coarse={coarse} modelName={model.name} modelKind={model.kind!} jd={jd} phase={phase} ov={phaseOv}
             modelControls={controls} retKm={retKm}
             slice={slice} setSlice={setSlice} setPick={setPick} mapView={mapView} overlay={ovNear}
             onZoomMap={(a, b) => { setWin({ p1a: pick.psi1 - a / 2, p1b: pick.psi1 + a / 2, p2a: pick.psi2 - b / 2, p2b: pick.psi2 + b / 2 }); setScreen('map'); }} />
@@ -361,7 +386,7 @@ export function App() {
 
       {screen === 'cmp' && canMap && piece && (
         <main className="full">
-          <CompareScreen C={C} user={userF} userB={userB} piece={piece} win={win} slice={slice} horizonDays={horizonDays} retKm={retKm} coarse={coarse}
+          <CompareScreen key={nonce} design={designOf} C={C} user={userF} userB={userB} piece={piece} win={win} slice={slice} horizonDays={horizonDays} retKm={retKm} coarse={coarse}
             anySrc={joinOn} srcAlias={joinOn ? (() => { const L = new Set(jsec!.parts.map((q) => NAMES[q.src][0])); return L.size === 1 ? [...L][0] : '·'; })() : undefined}
             modelKind={model.kind ?? 'cr3bp'} jd={jd} ov={phaseOv} pick={pick} color={color} setColor={setColor} setCoarse={setCoarse}
             onApply={(pp, st) => {

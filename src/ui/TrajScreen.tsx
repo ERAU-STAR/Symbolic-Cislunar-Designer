@@ -11,6 +11,11 @@ import { buildModel, ovKey, type PhaseOverride } from '../core/modelSetup';
 import { makeDyn, type ModelKind, type Dyn, type Inertial as InertialPt } from '../core/models';
 import { sectionOpts, type Slice } from '../core/icmap';
 import { FineTune, type MapView } from './FineTune';
+import { ExportDialog } from './ExportDialog';
+import { trajFigure, type FigStyle } from './figure';
+import { figureMeta, refBlock } from './figData';
+import { refTrajectory } from '../core/record';
+import { tdbToIso } from '../core/mission';
 const Traj3D = lazy(() => import('./Traj3D').then((m) => ({ default: m.Traj3D })));
 
 interface Props {
@@ -21,6 +26,7 @@ interface Props {
   onZoomMap: (span1: number, span2: number) => void;
   ov?: PhaseOverride | null;
   overlay?: { x: number[]; y: number[] } | null;
+  design?: () => object;
 }
 
 /** collapse to the displayed alphabet, keeping the entry time and the fine id of each displayed token */
@@ -35,7 +41,7 @@ export function display(tokens: number[], times: number[], coarse: boolean) {
 
 const keepFrame = { f: 'rot' as 'rot' | 'side' | 'inertial' | '3d' };
 
-export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, modelName, modelKind, jd, phase, modelControls, slice, setSlice, setPick, mapView, onZoomMap, ov, overlay, retKm = 0 }: Props) {
+export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, modelName, modelKind, jd, phase, modelControls, slice, setSlice, setPick, mapView, onZoomMap, ov, overlay, retKm = 0, design }: Props) {
   const [dyn, setDyn] = useState<Dyn | null>(null);
   const sopt = useMemo(() => sectionOpts(modelKind, dyn, slice), [modelKind, dyn, slice]);
   const s0 = useMemo(() => sectionStateOn(piece, pick.psi1, pick.psi2, C, sopt), [pick, C, piece, sopt]);
@@ -54,6 +60,7 @@ export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, m
   const [frame, setFrameS] = useState<'rot' | 'side' | 'inertial' | '3d'>(keepFrame.f);
   const setFrame = (f: typeof frame) => { keepFrame.f = f; setFrameS(f); };
   const [copied, setCopied] = useState('');
+  const [showExport, setShowExport] = useState(false);
   const fine = <FineTune pick={pick} setPick={setPick} piece={piece} map={mapView} slice={slice} setSlice={setSlice} onZoomMap={onZoomMap} />;
   if (!s0 || !r || (showPast && !rb)) {
     return (
@@ -104,9 +111,19 @@ export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, m
     a.download = `trajectory_C${C.toFixed(4)}_${piece.shape.id}_${pick.psi1.toFixed(3)}_psi2_${pick.psi2.toFixed(2)}${slice.z || slice.psi3 ? `_z${slice.z}_psi3_${slice.psi3}` : ''}.json`;
     a.click();
   };
+  const figBuild = (st: FigStyle) => trajFigure({ C, x: PP.slice(0, upto + 1).map((q) => q[0]), y: PP.slice(0, upto + 1).map((q) => q[1]), start: Math.min(nb, upto), overlay, section: piece }, st, NAMES);
+  const figRecord = async (o: { results: boolean; refs: boolean; file: string; format: string; style: object; dpi: number }) => {
+    const mdl = { kind: modelKind, name: modelName, epoch_tdb: modelKind === 'cr3bp' ? null : tdbToIso(jd), epoch_jd_tdb: modelKind === 'cr3bp' ? null : jd, phases: phase || null, phases_set_by_hand: ov ?? null };
+    return {
+      ...(design?.() ?? {}), purpose: 'figure', screen: 'traj',
+      figure: figureMeta('trajectory (rotating pulsating frame)', o, { model: mdl, C_ref: C, point: { s_or_psi1: pick.psi1, psi2_deg: pick.psi2, z: slice.z, psi3_deg: slice.psi3, ic_mapping: slice.mapping }, shown_days: [T[0] * TSTAR_DAYS, tNow * TSTAR_DAYS], horizon_days: horizonDays, trajectory: icData() }),
+      reference_trajectories: o.refs && dyn ? refBlock([refTrajectory(dyn, s0, C, tEnd, retKm, 'picked point', { s_or_psi1: pick.psi1, psi2_deg: pick.psi2, z: slice.z, psi3_deg: slice.psi3, horizon_days: horizonDays })], mdl) : undefined,
+    };
+  };
   const jump = (t: number) => { const q = T.findIndex((v) => v >= t); setFrac(Math.min(1, Math.max(0, q) / (n - 1))); };
   return (
     <div className="traj-screen">
+      {showExport && <ExportDialog kind="traj" base={`trajectory_${modelKind}_C${C.toFixed(4)}_${pick.psi1.toFixed(3)}_${pick.psi2.toFixed(2)}`} build={figBuild} record={figRecord} onClose={() => setShowExport(false)} />}
       <div className="traj-view">
         {<div className="seg overlay">
           <button className={frame === 'rot' ? 'on' : ''} onClick={() => setFrame('rot')}>Rotating</button>
@@ -159,6 +176,7 @@ export function TrajScreen({ C, pick, piece, horizonDays, user, userB, coarse, m
           {r.status === 4 && <div className="tl"><span className="ret-mark">⊕ Earth return</span></div>}
         </div>
         <div className="row">
+          <button className="primary" onClick={() => setShowExport(true)} title="a publication figure of this trajectory in the rotating frame (PDF / SVG / PNG) with its settings file">Export figure…</button>
           <button onClick={exportIC}>Download initial state (JSON)</button>
           <button onClick={() => {
             const txt = JSON.stringify(icData(), null, 2);

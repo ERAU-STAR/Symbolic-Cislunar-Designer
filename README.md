@@ -47,6 +47,7 @@ cached in the browser, so a map you have computed once opens instantly the next 
 - [Quick start](#quick-start)
 - [The symbolic partition](#the-symbolic-partition)
 - [Using the app](#using-the-app)
+- [Publication figures](#publication-figures)
 - [Notation](#notation)
 - [Dynamical models](#dynamical-models)
 - [Real missions](#real-missions)
@@ -98,7 +99,8 @@ can use either this coarse alphabet or the fine one.
 
 ## Using the app
 A start screen comes first; click the logo or **Start** to begin. The logo in the header takes you back to it.
-The header also holds the five screens, the **Missions** panel and **Save** / **Open…**. A status bar at the
+The header also holds the five screens, the **Missions** panel and **Save** / **Open…** (Open also reads the
+settings files saved with figures, see [Publication figures](#publication-figures)). A status bar at the
 bottom shows the current word, C and the regime.
 
 **Save / Open…** keep a whole design in one JSON file and bring it back as it was:
@@ -309,6 +311,38 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
 - **Closest real epoch**: searches 2020–2035 for the date whose phase angles are closest to the hand-set ones.
   HFEM can then be run with about the same geometry.
 
+## Publication figures
+**Export figure…** (screen 2, screen 3 panels and its point trajectories, screen 4) draws the figure again,
+without buttons or menus:
+- **PDF** for the paper (Overleaf: `\includegraphics{file.pdf}`), **SVG** to edit in Inkscape / Illustrator,
+  **PNG** at 300, 600 or 1200 dpi for slides.
+- Axes, ticks, text, legend, section dividers and part labels, class boundary lines, mission crossings, region
+  boundaries, bodies and trajectories are **vector**. The map cells (and the region colors of a trajectory
+  figure) are an embedded image, upscaled without smoothing, so cell edges stay sharp in every viewer.
+- Width 88 mm (single column), 120 mm or 180 mm (double column) or custom; font size 5–10 pt (7 pt default);
+  legend right, below or none; optional title (usually the caption belongs in the paper). The font is
+  Liberation Sans (metric-compatible with Arial, SIL Open Font License, embedded in the PDF).
+- Trajectory figures: Earth–Moon view, Moon view or a view fitted to the trajectory; region colors full, pale
+  or none; region names on or off. Past (backward) parts are dashed.
+
+**Settings file.** With every figure the app can save `<name>.json` next to it. It is a full design file (Open…
+reads it) plus:
+- `summary`: model, epoch (TDB) and phase angles (hand-set ones too), C_ref, the section edge and boundary
+  with its range (and the joined parts), the required word (future and past), z, ψ₃, the IC mapping, horizon,
+  Earth-return radius, symbols, app version;
+- `figure`: the figure type, file, format and style, the map window (ψ₁ / s and ψ₂, or z and ψ₃), the
+  resolution (grid, base, levels), the color setting, app and engine versions, and for screen 3 every panel
+  (model, epoch, C, z, ψ₃, phases, % same);
+- `class_colors`: the session's class colors, so a reopened figure has the same colors;
+- `results` (optional): the computed maps. Opening the file puts them in the device cache, so the figure
+  appears without recomputing (screen 3 recomputes its panels from that cache automatically);
+- `reference_trajectories` (optional): the picked point and up to eight points next to class boundaries (screen
+  2), or the inspected point in every panel (screen 3), each with its section state, the model's initial
+  state, the word with entry times, how it ends, the final model state and up to ~400 samples (pulsating
+  position and Earth-centered inertial position in km), forward and backward. Units are written in the
+  file. This is the input for an independent check, e.g. propagating the same initial states with MATLAB /
+  MEX and comparing the symbol order and the states.
+
 ## Notation
 | symbol | meaning |
 |---|---|
@@ -468,6 +502,7 @@ src/
     maneuver.ts         burns, frames, plans, Δv-map preparation
     mission.ts          OEM / Horizons parsing, mission word, crossings, maneuver detection
     missionFit.ts       fitting mission maneuvers to the real trajectory
+    record.ts           app version, packed map results and reference trajectories for figure settings files
   ui/
     App.tsx             screens, header, shared state
     Splash.tsx          start screen
@@ -484,6 +519,7 @@ src/
     MissionPanel.tsx    real missions
     ModelPanel.tsx      model and epoch box
     palette.ts          class color schemes
+    figure.ts, figData.ts, ExportDialog.tsx   publication figures (SVG -> PDF / PNG) and their settings files
     widgets.tsx, styles.css
 public/
   brand/                logo, STAR Group mark, NSF logo
@@ -513,3 +549,6 @@ Run a check with `npx tsx tests/<name>.ts`:
 
 ## License
 Copyright © STAR Group, Embry-Riddle Aeronautical University. All rights reserved.
+
+The figure font, Liberation Sans (`public/fonts`), is under the SIL Open Font License 1.1
+(`public/fonts/LICENSE-LiberationSans.txt`). PDF output uses jsPDF and svg2pdf.js (MIT).

@@ -80,6 +80,18 @@ export function branchOf(w: string, depth = BRANCH_DEPTH) {
   const t = w.replace(' …', '').split(' ');
   return t.slice(0, depth).join(' ');
 }
+/** the session's class colors, saved with a design so a reopened figure has the same colors */
+export function colorRegistry() {
+  return { distinct: [...REG.distinct], branch: [...REG.branch], ending: [...REG.ending], famN: [...FAM_N], brHue: [...BR_HUE], brN: [...BR_N] };
+}
+type Reg = ReturnType<typeof colorRegistry>;
+export function setColorRegistry(r: Partial<Reg> | null | undefined) {
+  if (!r) return;
+  for (const s of ['distinct', 'branch', 'ending'] as const) if (Array.isArray(r[s])) { REG[s].clear(); for (const [k, v] of r[s]!) REG[s].set(k, v); }
+  if (Array.isArray(r.famN)) { FAM_N.clear(); for (const [k, v] of r.famN) FAM_N.set(k, v); }
+  if (Array.isArray(r.brHue)) { BR_HUE.clear(); for (const [k, v] of r.brHue) BR_HUE.set(k, v); }
+  if (Array.isArray(r.brN)) { BR_N.clear(); for (const [k, v] of r.brN) BR_N.set(k, v); }
+}
 function stableColor(w: string, scheme: Scheme, branchDepth = BRANCH_DEPTH): RGB {
   const reg = REG[scheme];
   let c = reg.get(w);

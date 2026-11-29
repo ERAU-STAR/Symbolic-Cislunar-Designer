@@ -13,6 +13,10 @@ import { makeDyn, type ModelKind, type ModelParams } from '../core/models';
 import { sectionOpts, MAPPING_LABEL, type Slice, type Mapping } from '../core/icmap';
 import type { Legend } from './palette';
 import type { VoxelPick } from './Volume3D';
+import { ExportDialog } from './ExportDialog';
+import { mapFigure, type FigStyle } from './figure';
+import { panelOf, legendItems, resultsOf, figureMeta, resolutionOf, windowOf, referencePoints, refBlock } from './figData';
+import { tdbToIso } from '../core/mission';
 const Volume3D = lazy(() => import('./Volume3D').then((m) => ({ default: m.Volume3D })));
 
 export interface Pick { psi1: number; psi2: number }
@@ -23,8 +27,15 @@ const ZPSI0: Window = { p1a: -0.03, p1b: 0.03, p2a: -15, p2b: 15 };
 type Axes = 'spsi' | 'zpsi3' | 'vol';
 interface VolOpts { stack: 'psi3' | 'z'; a: number; b: number; K: number; other: number; levels: number }
 const VOL0: Record<'psi3' | 'z', [number, number]> = { psi3: [-15, 15], z: [-0.03, 0.03] };
-const keep = { axes: 'spsi' as Axes, zW: null as Window | null, lines: true,
+const keep = { axes: 'spsi' as Axes, zW: null as Window | null, lines: true, res: 'standard' as ResKey,
   vol: { stack: 'psi3', a: -15, b: 15, K: 13, other: 0, levels: 2 } as VolOpts };
+/** restore the map options saved with a figure (resolution, axes, (z, psi3) window) */
+export function setMapKeep(k: { axes?: Axes; zW?: Window | null; res?: ResKey; lines?: boolean }) {
+  if (k.axes === 'spsi' || k.axes === 'zpsi3') keep.axes = k.axes;
+  if (k.zW !== undefined) keep.zW = k.zW;
+  if (k.res && k.res in RES) keep.res = k.res;
+  if (typeof k.lines === 'boolean') keep.lines = k.lines;
+}
 /** layer order: middle first, then outwards, so the picture fills in usefully */
 const centerOut = (K: number) => Array.from({ length: K }, (_, q) => q).sort((a, b) => Math.abs(a - (K - 1) / 2) - Math.abs(b - (K - 1) / 2) || a - b);
 
@@ -68,6 +79,8 @@ interface Props {
   /** color setting shared with the perturbation screen */
   color: Color;
   setColor: (c: Color) => void;
+  /** the whole design (App), written into the figure settings file */
+  design?: () => object;
 }
 
 /** canvas text with X_T-style subscripts */
@@ -85,7 +98,7 @@ function drawSym(g: CanvasRenderingContext2D, t: string, x: number, y: number) {
   }
 }
 
-export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0, color, setColor }: Props) {
+export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0, color, setColor, design }: Props) {
   const [model, setModel] = useState<{ key: string; params: ModelParams } | null>(null);
   const [modelErr, setModelErr] = useState('');
   useEffect(() => {
@@ -179,13 +192,13 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     return { p1a, p1b, p2a, p2b };
   };
   const mode: Mode = color.by === 'match' ? 'match' : 'classes';
-  const [res, setRes] = useState<ResKey>('standard');
+  const [res, setRes] = useState<ResKey>(keep.res);
   const [state0, setState] = useState<MapState | null>(null);
   const state = axes === 'vol' ? layers[Math.min(layerIdx, layers.length - 1)] ?? null : state0;
   const [msg, setMsg] = useState('');
   const [tick, setTick] = useState(0);
   const [zoomMode, setZoomMode] = useState(false);
-  useEffect(() => { Object.assign(keep, { axes, zW, vol, lines }); }, [axes, zW, vol, lines]);
+  useEffect(() => { Object.assign(keep, { axes, zW, vol, lines, res }); }, [axes, zW, vol, lines, res]);
   const run = useRef<RunHandle | null>(null);
   const t0 = useRef(0);
 
@@ -259,6 +272,31 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state0, layers, axes, tick, mode, coarse, maxClasses, depth, highlight, scheme, anySrc, srcAlias]);
   useEffect(() => { onMapState?.(state && legend ? { state, legend } : null); }, [state, legend, tick, onMapState]);
+
+  // ---------------------------------------------------------------- publication figure
+  const [showExport, setShowExport] = useState(false);
+  const figBuild = (st: FigStyle) => {
+    if (!state || !legend || axes === 'vol') return null;
+    const w = state.p.win, per = piece?.shape.periodic ? [0, -360, 360] : [0];
+    const parts = anySrc && axes === 'spsi' ? join!.parts : [];
+    const dividers = parts.slice(0, -1).flatMap((q, k) => per.map((d) => (q.s1 + parts[k + 1].s0) / 2 + d));
+    const labels = parts.flatMap((q) => per.map((d) => ({ u0: q.s0 + d, u1: q.s1 + d, label: `${NAMES[q.src]} → ${NAMES[tgt]}` })));
+    const P = panelOf(state, legend, { dividers, parts: labels, marks: axes === 'spsi' ? marks.map((m) => ({ u: m.u, v: m.v })) : [], pick: pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null });
+    void w;
+    const xl = axes === 'zpsi3' ? 'z [Earth–Moon units]' : piece!.shape.label, yl = axes === 'zpsi3' ? 'ψ₃ [deg]' : 'ψ₂ [deg]';
+    return mapFigure([P], legendItems(legend), st, xl, yl);
+  };
+  const figName = `map_${modelKind}_C${C.toFixed(4)}_${wordNames(user, false).join('-').replace(/_/g, '')}${axes === 'zpsi3' ? '_z-psi3' : ''}`;
+  const figRecord = async (o: { results: boolean; refs: boolean; file: string; format: string; style: object; dpi: number }) => {
+    const st = state!, mdl = { kind: modelKind, name: modelName, epoch_tdb: modelKind === 'cr3bp' ? null : tdbToIso(jd), epoch_jd_tdb: modelKind === 'cr3bp' ? null : jd, phases: phase || null, phases_set_by_hand: ov ?? null };
+    return {
+      ...(design?.() ?? {}), purpose: 'figure',
+      figure: figureMeta('symbolic map', o, { model: mdl, C_ref: C, window: windowOf(st), slice: { z: slice.z, psi3_deg: slice.psi3, ic_mapping: slice.mapping, mapping_label: MAPPING_LABEL[slice.mapping] }, horizon_days: horizonDays, resolution: resolutionOf(st), joined_section: anySrc, color: { by: color.by, classes: color.max, depth: color.depth, symbols: coarse ? 'coarse' : 'fine' } }),
+      map_view: { axes, zW, res, lines },
+      results: o.results ? resultsOf([st]) : undefined,
+      reference_trajectories: o.refs && dyn ? refBlock(referencePoints(st, legend!, dyn, pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null), mdl) : undefined,
+    };
+  };
 
   const canvas = useRef<HTMLCanvasElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -560,6 +598,9 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
             ))}
           </div>
         )}
+        <div className="row"><button onClick={() => setShowExport(true)} disabled={!state || !legend || axes === 'vol'} title={axes === 'vol' ? 'figures are made from the 2D maps' : 'a publication figure of this map (PDF / SVG / PNG) with its settings file'}>Export figure…</button>
+          {state && state.level < state.p.levels && <span className="dim small">the map is still refining; the figure shows the current level</span>}</div>
+        {showExport && <ExportDialog kind="map" base={figName} build={figBuild} record={figRecord} onClose={() => setShowExport(false)} />}
         {join && (
           <label className="row small join-row" title="the neighboring pieces of the same boundary lead into the same region from other regions; a dashed line marks where the source region changes">
             <input type="checkbox" checked={join.on} onChange={(e) => join.set(e.target.checked)} />
