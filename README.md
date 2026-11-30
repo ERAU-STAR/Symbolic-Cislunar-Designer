@@ -339,8 +339,10 @@ makes Figure 1 (a: regions and symbols; b: the required word and the start secti
 the symbolic map of the section with the initial conditions that realize the word and three representative
 points; d: their trajectories with their actual words). Run `npx vite`, open `/tools/figure1.html` and press
 the button: it writes the figure as PDF, PNG and SVG plus its settings file (spec, results and reference
-trajectories). The parameters are in `SPEC` at the top of the file (CR3BP, C = 3.06, E_R → M_L → M_B1 → M_B2 →
-M_R → X_B, section E_R → M_L, 257 × 257). Check the recipes with `npx tsc -p tsconfig.tools.json`.
+trajectories). The parameters are presets at the top of the file, chosen with `?preset=` (`loop`, the default: CR3BP, C = 3.11,
+E_R → M_L → M_B1 → M_B2 → M_T2 → M_T1 → M_L → E_R, one loop around the Moon and back to the Earth side;
+`transfer`: C = 3.06, E_R → M_L → M_B1 → M_B2 → M_R → X_B). Without fixed columns the three points follow the
+same rule as "Auto" on screen 2. Check the recipes with `npx tsc -p tsconfig.tools.json`.
 
 **Settings file.** With every figure the app can save `<name>.json` next to it. It is a full design file (Open…
 reads it) plus:

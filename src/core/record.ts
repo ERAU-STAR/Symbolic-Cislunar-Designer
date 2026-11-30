@@ -6,7 +6,7 @@ import { TSTAR_DAYS, LSTAR_KM, MU } from './constants';
 import type { Dyn } from './models';
 import type { Stored } from './mapEngine';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 
 // ------------------------------------------------------------------ typed arrays <-> base64
 const toB64 = (a: ArrayBufferView) => {

@@ -57,7 +57,7 @@ export function runsOf(label: string): Run[] {
   const out: Run[] = [];
   const toks = label.replace(/⊕/g, '(Earth return)').replace(/\s+\(Earth return\)/g, ' (Earth return)').split(/(\s+)/);
   for (const w of toks) {
-    const m = /^([A-Z·])_([A-Za-z0-9]+)(\**)$/.exec(w);
+    const m = /^([A-Za-z·])_([A-Za-z0-9,]+)(\**)$/.exec(w);
     if (m) { out.push({ t: m[1] }, { t: m[2], sub: true }); if (m[3]) out.push({ t: m[3] }); }
     else if (w) out.push({ t: w.replace(/_/g, '') });
   }
