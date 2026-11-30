@@ -12,7 +12,7 @@ import { jdOf, buildModel, type PhaseOverride } from '../core/modelSetup';
 import { makeDyn, type ModelKind } from '../core/models';
 import { sectionOpts } from '../core/icmap';
 import { fitMissionBurns } from '../core/missionFit';
-import { MapScreen, type Pick } from './MapScreen';
+import { MapScreen, type Pick, type MapPoint } from './MapScreen';
 import { TrajScreen } from './TrajScreen';
 import { ManeuverScreen } from './ManeuverScreen';
 import type { Burn } from '../core/maneuver';
@@ -61,7 +61,9 @@ export function App() {
   const [missionBusy, setMissionBusy] = useState('');
   const [missionSrc, setMissionSrc] = useState<MissionSource | null>(null);
   const [nonce, setNonce] = useState(0);
-  const [wordExport, setWordExport] = useState(false); // remounts the screens after opening a design
+  const [wordExport, setWordExport] = useState(false);
+  // several numbered points on the map; they belong to one section context (C, word, now marker, piece, joined)
+  const [ptsState, setPtsState] = useState<{ key: string; list: MapPoint[] }>({ key: '', list: [] }); // remounts the screens after opening a design
 
   const graph = useMemo(() => graphAt(regimeIndex(C)), [C]);
   const allowed = useMemo(() => {
@@ -227,12 +229,17 @@ export function App() {
   // ---------------------------------------------------------------- save / open the whole design
   const fileIn = useRef<HTMLInputElement>(null);
   const [ioMsg, setIoMsg] = useState('');
+  const ptsKey = (c: number, w: number[], pr: number, pi: number, jn: boolean) => JSON.stringify([+c.toFixed(6), w, pr, pi, jn]);
+  const curKey = ptsKey(C, word, p, pieceIdx, joined);
+  const points = ptsState.key === curKey ? ptsState.list : [];
+  const setPoints = (l: MapPoint[]) => setPtsState({ key: curKey, list: l });
+
   /** the whole design as saved by Save (and inside every figure settings file), with a readable summary */
   const designOf = () => ({
     app: 'symbolic-cislunar-designer', kind: 'design', version: APP_VERSION, saved: new Date().toISOString(),
     screen, view, C, word: word.map((i) => NAMES[i]), present: p,
     piece: rawPiece ? { shape: rawPiece.shape.id, sign: rawPiece.sign, s0: rawPiece.s0, s1: rawPiece.s1 } : null, joined,
-    perturb, epoch, phaseOv, horizonDays, slice, coarse, color, retKm, win, pick, burns,
+    perturb, epoch, phaseOv, horizonDays, slice, coarse, color, retKm, win, pick, burns, points,
     mission: missionSrc ? { ...missionSrc, crossingJd: crossing?.jd ?? null, overlay: missionOverlay, fit: fitBurns } : null,
     class_colors: colorRegistry(),
     summary: {
@@ -277,6 +284,12 @@ export function App() {
       if (d.color) setColor(d.color);
       setRetKm(+d.retKm || 0);
       setWin(d.win ?? null); setPick(d.pick ?? null);
+      {
+        const ps = w.length >= 2 ? edgePieces(w[pr - 1], w[pr], c) : [];
+        const k = d.piece ? ps.findIndex((q) => q.shape.id === d.piece.shape && q.sign === d.piece.sign && q.s1 >= d.piece.s0 - 0.5 && q.s0 <= d.piece.s1 + 0.5) : -1;
+        const pi = k >= 0 ? k : (() => { const wd = widest(ps); return wd ? ps.indexOf(wd) : 0; })();
+        setPtsState({ key: ptsKey(c, w, pr, pi, d.joined !== false), list: Array.isArray(d.points) ? d.points.filter((q: MapPoint) => Number.isFinite(q?.u) && Number.isFinite(q?.v)) : [] });
+      }
       setBurns(Array.isArray(d.burns) ? d.burns : []);
       setFocus(null);
       const scr: Screen = ['word', 'map', 'cmp', 'traj', 'man'].includes(d.screen) ? d.screen : 'word';
@@ -380,7 +393,7 @@ export function App() {
 
       {screen === 'map' && canMap && (
         <main className="full">
-          <MapScreen key={nonce} design={designOf} join={jsec && jsec.parts.length > 1 ? { piece: jsec.piece, parts: jsec.parts, on: joined, set: (b) => { setJoined(b); setWin(null); } } : null} C={C} user={userF} userB={userB} pieces={pieces} pieceIdx={pieceIdx} setPieceIdx={setPieceIdx} horizonDays={horizonDays} setHorizonDays={setHorizonDays} coarse={coarse} setCoarse={setCoarse}
+          <MapScreen key={nonce} design={designOf} points={points} setPoints={setPoints} join={jsec && jsec.parts.length > 1 ? { piece: jsec.piece, parts: jsec.parts, on: joined, set: (b) => { setJoined(b); setWin(null); } } : null} C={C} user={userF} userB={userB} pieces={pieces} pieceIdx={pieceIdx} setPieceIdx={setPieceIdx} horizonDays={horizonDays} setHorizonDays={setHorizonDays} coarse={coarse} setCoarse={setCoarse}
             win={win} setWin={setWin} pick={pick} onPick={(p) => { setPick(p); setScreen('traj'); }}
             modelKind={model.kind!} modelName={model.name} jd={jd} phase={phase} ov={phaseOv}
             modelControls={controls} retKm={retKm}

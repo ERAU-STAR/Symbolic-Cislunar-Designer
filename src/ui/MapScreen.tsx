@@ -14,7 +14,13 @@ import { sectionOpts, MAPPING_LABEL, type Slice, type Mapping } from '../core/ic
 import type { Legend } from './palette';
 import type { VoxelPick } from './Volume3D';
 import { ExportDialog } from './ExportDialog';
-import { mapFigure, type FigStyle } from './figure';
+import { mapFigure, trajFigure, compose, PT_PER_MM, type FigStyle } from './figure';
+import { RegionView, MOON_VIEW } from './RegionView';
+import { display } from './TrajScreen';
+import { propagate } from '../core/cr3bp';
+import { sectionStateOn, intoTarget } from '../core/boundary';
+import { matchLength } from '../core/words';
+import { refTrajectory } from '../core/record';
 import { panelOf, legendItems, resultsOf, figureMeta, resolutionOf, windowOf, referencePoints, refBlock } from './figData';
 import { tdbToIso } from '../core/mission';
 const Volume3D = lazy(() => import('./Volume3D').then((m) => ({ default: m.Volume3D })));
@@ -27,7 +33,7 @@ const ZPSI0: Window = { p1a: -0.03, p1b: 0.03, p2a: -15, p2b: 15 };
 type Axes = 'spsi' | 'zpsi3' | 'vol';
 interface VolOpts { stack: 'psi3' | 'z'; a: number; b: number; K: number; other: number; levels: number }
 const VOL0: Record<'psi3' | 'z', [number, number]> = { psi3: [-15, 15], z: [-0.03, 0.03] };
-const keep = { axes: 'spsi' as Axes, zW: null as Window | null, lines: true, res: 'standard' as ResKey,
+const keep = { axes: 'spsi' as Axes, zW: null as Window | null, lines: true, res: 'standard' as ResKey, click: 'open' as 'open' | 'add', trajAll: false,
   vol: { stack: 'psi3', a: -15, b: 15, K: 13, other: 0, levels: 2 } as VolOpts };
 /** restore the map options saved with a figure (resolution, axes, (z, psi3) window) */
 export function setMapKeep(k: { axes?: Axes; zW?: Window | null; res?: ResKey; lines?: boolean }) {
@@ -81,7 +87,14 @@ interface Props {
   setColor: (c: Color) => void;
   /** the whole design (App), written into the figure settings file */
   design?: () => object;
+  /** several points picked on the map (numbered, compared side by side) */
+  points?: MapPoint[];
+  setPoints?: (p: MapPoint[]) => void;
 }
+export interface MapPoint { u: number; v: number }
+/** colors of the numbered points (map, trajectories, figures) */
+export const PCOL = ['#2563eb', '#dc2626', '#9333ea', '#ea580c', '#0891b2', '#be185d', '#65a30d', '#4f46e5', '#b45309'];
+const MAXPTS = PCOL.length;
 
 /** canvas text with X_T-style subscripts */
 function symParts(t: string) { return t.split(/(\s+)/).map((w) => { const m = /^([A-Z])_(\w+)$/.exec(w); return m ? { b: m[1], s: m[2] } : { b: w, s: '' }; }); }
@@ -98,7 +111,7 @@ function drawSym(g: CanvasRenderingContext2D, t: string, x: number, y: number) {
   }
 }
 
-export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0, color, setColor, design }: Props) {
+export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horizonDays, setHorizonDays, coarse, setCoarse, win, setWin, onPick, pick, modelKind, modelName, jd, phase, modelControls, slice, setSlice, onMapState, ov, marks = [], join = null, retKm = 0, color, setColor, design, points = [], setPoints = () => {} }: Props) {
   const [model, setModel] = useState<{ key: string; params: ModelParams } | null>(null);
   const [modelErr, setModelErr] = useState('');
   useEffect(() => {
@@ -273,6 +286,63 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
   }, [state0, layers, axes, tick, mode, coarse, maxClasses, depth, highlight, scheme, anySrc, srcAlias]);
   useEffect(() => { onMapState?.(state && legend ? { state, legend } : null); }, [state, legend, tick, onMapState]);
 
+  // ---------------------------------------------------------------- several points
+  const [clickMode, setClickMode] = useState<'open' | 'add'>(keep.click);
+  const [trajAll, setTrajAll] = useState(keep.trajAll);
+  const [autoMsg, setAutoMsg] = useState('');
+  useEffect(() => { keep.click = clickMode; keep.trajAll = trajAll; }, [clickMode, trajAll]);
+  const Lf = wordNames(user, coarse).length, Lb = userB.length > 1 ? wordNames(userB, coarse).length : 0;
+  /** each point's forward trajectory (until its word is complete + 3 d, or the whole horizon), its word and whether
+   *  it realizes the required word (forward, and backward when the word has a past part) */
+  const ptTraj = useMemo(() => {
+    if (!dyn || !piece || axes !== 'spsi' || !points.length) return [];
+    const tEnd = horizonDays / TSTAR_DAYS;
+    return points.map((p) => {
+      const s0 = sectionStateOn(piece, p.u, p.v, C, sopt);
+      if (!s0 || !intoTarget(piece, p.u, p.v)) return { ok: false as const, why: !s0 ? 'forbidden at this C' : 'velocity away from the target' };
+      const r = propagate(s0, { tEnd, C, dyn, record: true, hMax: 0.01, retKm });
+      const D = display(r.tokens, r.times, coarse), m = matchLength(r.tokens, user, coarse, anySrc);
+      const mb = Lb ? matchLength(propagate(s0, { tEnd, C, dyn, dir: -1, retKm, stop: (t) => t.length > Lb + 1 }).tokens, userB, coarse, anySrc) : 0;
+      const fullF = m >= Lf, full = fullF && (!Lb || mb >= Lb);
+      const tCut = fullF && !trajAll ? D.t[Lf - 1] + 3 / TSTAR_DAYS : Infinity, k = r.t!.findIndex((t) => t > tCut);
+      const P = r.P!.slice(0, k < 0 ? undefined : k);
+      return { ok: true as const, s0, x: P.map((q) => q[0]), y: P.map((q) => q[1]), names: D.names, m, mb, full, doneDays: fullF ? D.t[Lf - 1] * TSTAR_DAYS : null, status: r.status };
+    });
+  }, [points, dyn, sopt, C, horizonDays, retKm, coarse, user, userB, anySrc, piece, trajAll, axes, Lf, Lb]);
+  const ptWord = (t: (typeof ptTraj)[number]) => (!t.ok ? '' : t.full ? t.names.slice(0, Lf).join(' → ') : `${t.names.slice(0, Math.min(t.names.length, t.m + 1)).join(' → ')}${t.names.length > t.m + 1 ? ' …' : ''}`);
+  /** three points inside the region that realizes the word: columns at 1/6, 1/2 and 5/6 of its psi1 extent, in each
+   *  the middle of the cells whose neighbors (+-2 cells) also realize it (fewer neighbors if the region is thin) */
+  const autoPoints = () => {
+    if (!state) return;
+    const n = state.n1, w = state.p.win, M = new Uint8Array(n * n);
+    let i0 = n, i1 = -1;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = displayIndex(state, i, j), r = k >= 0 ? state.res.get(k) : undefined;
+      if (!r || r.kind !== 'traj' || matchLength(Array.from(r.tokens!), user, coarse, anySrc) < Lf) continue;
+      if (Lb && matchLength(Array.from(r.btokens ?? []), userB, coarse, anySrc) < Lb) continue;
+      M[j * n + i] = 1; i0 = Math.min(i0, i); i1 = Math.max(i1, i);
+    }
+    if (i1 < 0) { setAutoMsg('no cell in this window realizes your word'); return; }
+    const at = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < n && M[j * n + i] === 1;
+    const out: MapPoint[] = [];
+    for (const f of [1 / 6, 1 / 2, 5 / 6]) {
+      const it = Math.round(i0 + f * (i1 - i0));
+      let got: MapPoint | null = null;
+      for (const rad of [2, 1, 0]) {
+        for (let d = 0; d <= n && !got; d++) for (const i of d ? [it - d, it + d] : [it]) {
+          if (got || i < 0 || i >= n) continue;
+          const js: number[] = [];
+          for (let j = 0; j < n; j++) { let all = true; for (let a = -rad; a <= rad && all; a++) for (let b = -rad; b <= rad && all; b++) if (!at(i + a, j + b)) all = false; if (all) js.push(j); }
+          if (js.length) { const j = js[Math.floor(js.length / 2)]; got = { u: +(w.p1a + (i / (n - 1)) * (w.p1b - w.p1a)).toFixed(6), v: +(w.p2a + (j / (n - 1)) * (w.p2b - w.p2a)).toFixed(6) }; }
+        }
+        if (got) break;
+      }
+      if (got && !out.some((q) => q.u === got!.u && q.v === got!.v)) out.push(got);
+    }
+    setPoints(out); setClickMode('add');
+    setAutoMsg(state.level < state.p.levels ? 'chosen on a map that is still refining: run Auto again when it is done' : '');
+  };
+
   // ---------------------------------------------------------------- publication figure
   const [showExport, setShowExport] = useState(false);
   const figBuild = (st: FigStyle) => {
@@ -281,20 +351,42 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     const parts = anySrc && axes === 'spsi' ? join!.parts : [];
     const dividers = parts.slice(0, -1).flatMap((q, k) => per.map((d) => (q.s1 + parts[k + 1].s0) / 2 + d));
     const labels = parts.flatMap((q) => per.map((d) => ({ u0: q.s0 + d, u1: q.s1 + d, label: `${NAMES[q.src]} → ${NAMES[tgt]}` })));
-    const P = panelOf(state, legend, { dividers, parts: labels, marks: axes === 'spsi' ? marks.map((m) => ({ u: m.u, v: m.v })) : [], pick: pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null });
+    const P = panelOf(state, legend, { dividers, parts: labels, marks: axes === 'spsi' ? marks.map((m) => ({ u: m.u, v: m.v })) : [], pick: pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null,
+      points: axes === 'spsi' ? points.map((p, q) => ({ u: p.u, v: p.v, label: String(q + 1), color: PCOL[q] })) : [] });
     void w;
     const xl = axes === 'zpsi3' ? 'z [Earth–Moon units]' : piece!.shape.label, yl = axes === 'zpsi3' ? 'ψ₃ [deg]' : 'ψ₂ [deg]';
     return mapFigure([P], legendItems(legend), st, xl, yl);
   };
+  /** the map with its numbered points beside (or above) their trajectories, each with its actual word */
+  const pairBuild = (st: FigStyle) => {
+    const ok = ptTraj.map((t, q) => ({ t, q })).filter((e) => e.t.ok) as { t: Extract<(typeof ptTraj)[number], { ok: true }>; q: number }[];
+    if (!ok.length) return null;
+    const wide = st.widthMm >= 150, half = wide ? (st.widthMm - 4) / 2 : st.widthMm;
+    const A = figBuild({ ...st, widthMm: half }); if (!A) return null;
+    const req = wordNames(user, coarse).join(' → ');
+    const B = trajFigure({ C, x: ok[0].t.x, y: ok[0].t.y, start: 0, noExtraLegend: true,
+      extra: ok.map(({ t, q }) => ({ x: t.x, y: t.y, color: PCOL[q], label: `point ${q + 1}`, num: String(q + 1) })),
+      notes: [{ text: `required: ${req}${Lb ? ` (past: ${wordNames(userB, coarse).slice(1).reverse().join(' → ')})` : ''}`, color: '#000' },
+        ...ok.map(({ t, q }) => ({ text: `${ptWord(t)}${t.doneDays != null ? `  (${t.full ? 'complete' : 'forward part'} at ${t.doneDays.toFixed(1)} d)` : ''}`, color: PCOL[q], num: String(q + 1) }))] },
+    { ...st, widthMm: half, legend: 'none' }, NAMES);
+    const gap = 4 * PT_PER_MM;
+    return compose(wide ? [{ svg: A, x: 0, y: 0 }, { svg: B, x: A.W + gap, y: 0 }] : [{ svg: A, x: 0, y: 0 }, { svg: B, x: 0, y: A.H + gap }]);
+  };
+  const pointsInfo = () => points.map((p, q) => { const t = ptTraj[q]; return { number: q + 1, color: PCOL[q], s_or_psi1: p.u, psi2_deg: p.v, ...(t?.ok ? { realizes_word: t.full, matched_forward: t.m, matched_past: Lb ? t.mb : undefined, word: t.names, word_complete_days: t.doneDays } : { not_sampled: t?.why ?? 'model not ready' }) }; });
+  const [showPair, setShowPair] = useState(false);
   const figName = `map_${modelKind}_C${C.toFixed(4)}_${wordNames(user, false).join('-').replace(/_/g, '')}${axes === 'zpsi3' ? '_z-psi3' : ''}`;
-  const figRecord = async (o: { results: boolean; refs: boolean; file: string; format: string; style: object; dpi: number }) => {
+  const figRecord = async (o: { results: boolean; refs: boolean; file: string; format: string; style: object; dpi: number; pair?: boolean }) => {
     const st = state!, mdl = { kind: modelKind, name: modelName, epoch_tdb: modelKind === 'cr3bp' ? null : tdbToIso(jd), epoch_jd_tdb: modelKind === 'cr3bp' ? null : jd, phases: phase || null, phases_set_by_hand: ov ?? null };
     return {
       ...(design?.() ?? {}), purpose: 'figure',
-      figure: figureMeta('symbolic map', o, { model: mdl, C_ref: C, window: windowOf(st), slice: { z: slice.z, psi3_deg: slice.psi3, ic_mapping: slice.mapping, mapping_label: MAPPING_LABEL[slice.mapping] }, horizon_days: horizonDays, resolution: resolutionOf(st), joined_section: anySrc, color: { by: color.by, classes: color.max, depth: color.depth, symbols: coarse ? 'coarse' : 'fine' } }),
+      figure: figureMeta(o.pair ? 'symbolic map with numbered points and their trajectories' : 'symbolic map', o, { model: mdl, C_ref: C, window: windowOf(st), slice: { z: slice.z, psi3_deg: slice.psi3, ic_mapping: slice.mapping, mapping_label: MAPPING_LABEL[slice.mapping] }, horizon_days: horizonDays, resolution: resolutionOf(st), joined_section: anySrc, color: { by: color.by, classes: color.max, depth: color.depth, symbols: coarse ? 'coarse' : 'fine' } }),
       map_view: { axes, zW, res, lines },
       results: o.results ? resultsOf([st]) : undefined,
-      reference_trajectories: o.refs && dyn ? refBlock(referencePoints(st, legend!, dyn, pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null), mdl) : undefined,
+      points: points.length ? pointsInfo() : undefined,
+      reference_trajectories: o.refs && dyn ? refBlock([
+        ...ptTraj.flatMap((t, q) => (t.ok ? [refTrajectory(dyn, Array.from(t.s0), C, horizonDays / TSTAR_DAYS, retKm, `point ${q + 1}`, { s_or_psi1: points[q].u, psi2_deg: points[q].v, z: slice.z, psi3_deg: slice.psi3, horizon_days: horizonDays })] : [])),
+        ...(o.pair ? [] : referencePoints(st, legend!, dyn, pick && axes === 'spsi' && !points.length ? { u: pick.psi1, v: pick.psi2 } : null)),
+      ], mdl) : undefined,
     };
   };
 
@@ -400,6 +492,12 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       const x = M.l + ((mk.u - w.p1a) / (w.p1b - w.p1a)) * pw, y = M.t + ph - ((mk.v - w.p2a) / (w.p2b - w.p2a)) * ph;
       g.fillStyle = '#f59e0b'; g.strokeStyle = '#000'; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.stroke();
     }
+    if (!zp && axes !== 'vol') points.forEach((p, q) => {
+      if (p.u < w.p1a || p.u > w.p1b || p.v < w.p2a || p.v > w.p2b) return;
+      const x = M.l + ((p.u - w.p1a) / (w.p1b - w.p1a)) * pw, y = M.t + ph - ((p.v - w.p2a) / (w.p2b - w.p2a)) * ph;
+      g.fillStyle = PCOL[q]; g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = '700 11px system-ui'; g.textAlign = 'center'; g.fillText(String(q + 1), x, y + 4); g.textAlign = 'left'; g.lineWidth = 1;
+    });
     if (drag.current?.cur) {
       const [a, b] = [drag.current.start, drag.current.cur];
       g.strokeStyle = '#0f172a'; g.setLineDash([4, 3]); g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y); g.setLineDash([]);
@@ -484,9 +582,10 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
             if (q.psi1 < w.p1a || q.psi1 > w.p1b || q.psi2 < w.p2a || q.psi2 > w.p2b) return;
             if (state.p.axes === 'zpsi3') { setSlice({ ...slice, z: +q.psi1.toFixed(5), psi3: +q.psi2.toFixed(3) }); onPick({ psi1: state.p.fixed.s, psi2: state.p.fixed.psi2 }); }
             else if (axes === 'vol') { setSlice(layerSlice(layerIdx)); onPick({ psi1: q.psi1, psi2: q.psi2 }); }
+            else if (clickMode === 'add') { if (points.length < MAXPTS) setPoints([...points, { u: +q.psi1.toFixed(6), v: +q.psi2.toFixed(6) }]); }
             else onPick({ psi1: q.psi1, psi2: q.psi2 });
           }} />
-        <div className="hover small">{hover || 'Hover over the map to read the word of a cell; tap to open its trajectory.'}</div>
+        <div className="hover small">{hover || (clickMode === 'add' && axes === 'spsi' ? `Hover over the map to read the word of a cell; tap to add point ${points.length + 1}${points.length >= MAXPTS ? ' (at most ' + MAXPTS + ')' : ''}.` : 'Hover over the map to read the word of a cell; tap to open its trajectory.')}</div>
       </div>
       <div className="map-side">
         {modelControls}
@@ -601,6 +700,48 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
         <div className="row"><button onClick={() => setShowExport(true)} disabled={!state || !legend || axes === 'vol'} title={axes === 'vol' ? 'figures are made from the 2D maps' : 'a publication figure of this map (PDF / SVG / PNG) with its settings file'}>Export figure…</button>
           {state && state.level < state.p.levels && <span className="dim small">the map is still refining; the figure shows the current level</span>}</div>
         {showExport && <ExportDialog kind="map" base={figName} build={figBuild} record={figRecord} onClose={() => setShowExport(false)} />}
+        {showPair && <ExportDialog kind="pair" base={`${figName}_points`} build={pairBuild} record={(o) => figRecord({ ...o, pair: true })} onClose={() => setShowPair(false)} />}
+        {axes === 'spsi' && (
+          <div className="pts-box">
+            <div className="row small"><b>Points</b>
+              <div className="seg">
+                <button className={clickMode === 'open' ? 'on' : ''} onClick={() => setClickMode('open')} title="tapping the map opens that trajectory on screen 4">tap opens a trajectory</button>
+                <button className={clickMode === 'add' ? 'on' : ''} onClick={() => setClickMode('add')} title="tapping the map adds a numbered point; compare several points here">tap adds a point</button>
+              </div>
+            </div>
+            <div className="row small">
+              <button onClick={autoPoints} disabled={!state} title="three points inside the region that realizes your word, spread along it and away from its edges">Auto: 3 points in your word's region</button>
+              {points.length > 0 && <button className="link small" onClick={() => setPoints([])}>clear all</button>}
+              {autoMsg && <span className="dim">{autoMsg}</span>}
+            </div>
+            {points.map((p, q) => {
+              const t = ptTraj[q];
+              return (
+                <div key={q} className="pt-row small">
+                  <span className="pt-num" style={{ background: PCOL[q] }}>{q + 1}</span>
+                  <span className="dim">{piece.shape.unit === 'deg' ? 'ψ₁' : 's'} {p.u.toFixed(3)}, ψ₂ {p.v.toFixed(3)}</span>
+                  {!t ? <span className="dim">…</span> : !t.ok ? <span className="badtxt">{t.why}</span>
+                    : <>{t.full ? <span className="ok">✓ realizes the word</span> : <span className="badtxt">{t.m} of {Lf}{Lb ? `, past ${t.mb} of ${Lb}` : ''}</span>}
+                      <span className="cls-w">{ptWord(t).split(' ').map((w, k) => (w === '→' ? <span key={k}> → </span> : w === '…' ? <span key={k}>…</span> : <Sym key={k} name={w} />))}</span>
+                      {t.doneDays != null && <span className="dim">{t.doneDays.toFixed(1)} d</span>}</>}
+                  <button className="link small" onClick={() => onPick({ psi1: p.u, psi2: p.v })}>trajectory →</button>
+                  <button className="link small" onClick={() => setPoints(points.filter((_, k) => k !== q))} title="remove this point">✕</button>
+                </div>
+              );
+            })}
+            {ptTraj.some((t) => t.ok) && (
+              <>
+                <div className="pts-view">
+                  <RegionView C={C} initialView={MOON_VIEW} multi={ptTraj.flatMap((t, q) => (t.ok ? [{ x: t.x, y: t.y, color: PCOL[q], num: String(q + 1) }] : []))} />
+                </div>
+                <div className="row small">
+                  <label className="switch"><input type="checkbox" checked={trajAll} onChange={(e) => setTrajAll(e.target.checked)} /> whole horizon (else until the word is complete + 3 d)</label>
+                  <button onClick={() => setShowPair(true)} title="the map with the numbered points and their trajectories with their words, as one figure">Export map + trajectories…</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {join && (
           <label className="row small join-row" title="the neighboring pieces of the same boundary lead into the same region from other regions; a dashed line marks where the source region changes">
             <input type="checkbox" checked={join.on} onChange={(e) => join.set(e.target.checked)} />

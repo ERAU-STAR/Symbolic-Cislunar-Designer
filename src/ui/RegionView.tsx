@@ -23,7 +23,7 @@ interface Props {
   /** reference curve (e.g. a real mission), drawn in purple under the trajectory */
   overlay?: { x: number[]; y: number[] } | null;
   /** several trajectories at once (perturbation screen), each in its own color */
-  multi?: { x: number[]; y: number[]; color: string }[] | null;
+  multi?: { x: number[]; y: number[]; color: string; num?: string }[] | null;
 }
 
 /** fit the requested view to the canvas aspect ratio (equal axes) */
@@ -194,6 +194,12 @@ export function RegionView({ C, word = [], allowed = null, onPick, traj = null, 
       m.x.forEach((x, q) => (q ? g.lineTo(X(x), Y(m.y[q])) : g.moveTo(X(x), Y(m.y[q])))); g.stroke();
       g.fillStyle = m.color; g.beginPath(); g.arc(X(m.x[m.x.length - 1]), Y(m.y[m.y.length - 1]), 3.5, 0, 7); g.fill();
       g.lineWidth = 1;
+    }
+    // numbered start points (several points picked on the map)
+    if (multi) for (const m of multi) if (m.num && m.x.length) {
+      const x = X(m.x[0]), y = Y(m.y[0]);
+      g.fillStyle = m.color; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = '700 10px system-ui'; g.textAlign = 'center'; g.fillText(m.num, x, y + 3.5); g.textAlign = 'left'; g.lineWidth = 1;
     }
     // trajectory overlay: past (gray dashed) before the section point, future solid
     if (traj && traj.x.length > 1) {

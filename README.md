@@ -189,6 +189,15 @@ Here you see which initial conditions on the section realize the word.
 - **Missions**: when a mission is loaded, its crossings of the current section edge are drawn as purple
   diamonds. Hover over one for its date and C.
 - Click any point on the map to open its trajectory on screen 4.
+- **Points** (several initial conditions side by side): switch the tap to "tap adds a point" and tap up to nine
+  points; each gets a number and a color on the map. The list gives each point's actual word, whether it
+  realizes your word (✓, or how many symbols match and where it diverges) and when the word is complete; a
+  small view overlays their trajectories (until the word is complete + 3 d, or the whole horizon).
+  **Auto: 3 points in your word's region** places three points inside the region that realizes your word:
+  columns at 1/6, 1/2 and 5/6 of its ψ₁ extent, in each the middle of the cells whose ±2 neighbors also
+  realize it. **Export map + trajectories…** saves the map with the numbered points and their trajectories with
+  their words as one figure (side by side at 150 mm or wider, else stacked); its settings file lists the points
+  and their reference trajectories. The points are kept by Save / Open.
 - **White and striped cells**: white is forbidden (no speed at this C: next to the zero-velocity curve, off the
   plane for z ≠ 0, or everywhere the "energy" IC mapping lowers the speed). Striped cells have a velocity
   pointing away from the target, so they are not trajectories into it; on a curved boundary (the lunar
