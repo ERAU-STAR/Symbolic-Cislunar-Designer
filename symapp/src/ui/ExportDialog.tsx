@@ -9,7 +9,7 @@ const keep = { style: { ...STYLE0 }, format: 'pdf' as FigFormat, dpi: 600, json:
 
 export interface FigRecordOpts { results: boolean; refs: boolean; file: string; format: FigFormat; style: FigStyle; dpi: number }
 interface Props {
-  kind: 'map' | 'grid' | 'traj';
+  kind: 'map' | 'grid' | 'traj' | 'regions' | 'graph';
   base: string;
   build: (st: FigStyle) => Svg | null;
   record: (o: FigRecordOpts) => Promise<object>;
@@ -17,7 +17,7 @@ interface Props {
 }
 
 export function ExportDialog({ kind, base, build, record, onClose }: Props) {
-  const [st, setSt] = useState<FigStyle>(() => ({ ...keep.style, legend: keep.style.legend === 'right' && kind === 'traj' ? 'below' : keep.style.legend }));
+  const [st, setSt] = useState<FigStyle>(() => ({ ...keep.style, legend: keep.style.legend === 'right' && kind !== 'map' && kind !== 'grid' ? 'below' : keep.style.legend }));
   const [format, setFormat] = useState<FigFormat>(keep.format);
   const [dpi, setDpi] = useState(keep.dpi);
   const [json, setJson] = useState(keep.json);
@@ -68,7 +68,7 @@ export function ExportDialog({ kind, base, build, record, onClose }: Props) {
         </div>
         <div className="fig-side">
           <div className="row"><b>Export figure</b><button className="link" style={{ marginLeft: 'auto' }} onClick={onClose}>close ✕</button></div>
-          <div className="dim small">Only the figure is saved: no buttons or menus. Axes, text, legend, lines and trajectories are vector; {kind === 'traj' ? 'the region colors are' : 'the map cells are'} an embedded image.</div>
+          <div className="dim small">Only the figure is saved: no buttons or menus. Axes, text, legend, lines and trajectories are vector; {kind === 'graph' ? 'the whole graph is vector.' : <>{kind === 'traj' || kind === 'regions' ? 'the region colors are' : 'the map cells are'} an embedded image.</>}</div>
           <div className="row small"><span>Format</span>
             <div className="seg">{(['pdf', 'svg', 'png'] as FigFormat[]).map((f) => <button key={f} className={format === f ? 'on' : ''} onClick={() => setFormat(f)}>{f.toUpperCase()}</button>)}</div>
           </div>
@@ -85,16 +85,16 @@ export function ExportDialog({ kind, base, build, record, onClose }: Props) {
             <span className="dim">Liberation Sans (same metrics as Arial)</span>
           </label>
           <div className="row small"><span>Legend</span>
-            <div className="seg">{(['right', 'below', 'none'] as const).filter((l) => kind !== 'traj' || l !== 'right').map((l) => <button key={l} className={st.legend === l ? 'on' : ''} onClick={() => set({ legend: l })}>{l}</button>)}</div>
+            <div className="seg">{(['right', 'below', 'none'] as const).filter((l) => kind === 'map' || kind === 'grid' || l !== 'right').map((l) => <button key={l} className={st.legend === l ? 'on' : ''} onClick={() => set({ legend: l })}>{l}</button>)}</div>
           </div>
-          {kind !== 'traj' && (
+          {(kind === 'map' || kind === 'grid') && (
             <div className="row small">
               <label className="switch"><input type="checkbox" checked={st.lines} onChange={(e) => set({ lines: e.target.checked })} /> class boundary lines</label>
               <label className="switch"><input type="checkbox" checked={st.pick} onChange={(e) => set({ pick: e.target.checked })} /> picked point</label>
               <label className="switch"><input type="checkbox" checked={st.marks} onChange={(e) => set({ marks: e.target.checked })} /> mission crossings</label>
             </div>
           )}
-          {kind === 'traj' && (
+          {(kind === 'traj' || kind === 'regions') && (
             <>
               <div className="row small"><span>View</span>
                 <div className="seg">{(['earth-moon', 'moon', 'fit'] as const).map((v) => <button key={v} className={st.view === v ? 'on' : ''} onClick={() => set({ view: v })}>{v === 'earth-moon' ? 'Earth–Moon' : v === 'moon' ? 'Moon' : 'fit the trajectory'}</button>)}</div>
@@ -110,8 +110,8 @@ export function ExportDialog({ kind, base, build, record, onClose }: Props) {
           <div className="fig-rec">
             <label className="switch"><input type="checkbox" checked={json} onChange={(e) => setJson(e.target.checked)} /> also save the settings file <code>{name}.json</code></label>
             <div className="dim small">Model, epoch and phases, C, section and window, z and ψ₃, word, horizon, resolution, figure style, app {APP_VERSION}. Open it with "Open…" to get the same figure again.</div>
-            {json && kind !== 'traj' && <label className="switch small"><input type="checkbox" checked={results} onChange={(e) => setResults(e.target.checked)} /> include the computed map{kind === 'grid' ? 's' : ''} (opens without recomputing; larger file)</label>}
-            {json && <label className="switch small"><input type="checkbox" checked={refs} onChange={(e) => setRefs(e.target.checked)} /> include reference trajectories (initial states, words, entry times, samples) for a check in MATLAB</label>}
+            {json && (kind === 'map' || kind === 'grid') && <label className="switch small"><input type="checkbox" checked={results} onChange={(e) => setResults(e.target.checked)} /> include the computed map{kind === 'grid' ? 's' : ''} (opens without recomputing; larger file)</label>}
+            {json && kind !== 'regions' && kind !== 'graph' && <label className="switch small"><input type="checkbox" checked={refs} onChange={(e) => setRefs(e.target.checked)} /> include reference trajectories (initial states, words, entry times, samples) for a check in MATLAB</label>}
           </div>
           {err && <div className="badtxt small">{err}</div>}
           <div className="row">

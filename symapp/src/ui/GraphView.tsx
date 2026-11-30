@@ -7,8 +7,8 @@ interface Props {
   onPick: (id: number) => void;
 }
 
-const R = 0.3;
-const P = (id: number) => ({ x: NODE_POS[id][0], y: -NODE_POS[id][1] }); // svg y down
+export const R = 0.3;
+export const P = (id: number) => ({ x: NODE_POS[id][0], y: -NODE_POS[id][1] }); // svg y down
 
 // move an end point from a node center to its circle, toward a control point
 function trim(A: { x: number; y: number }, Q: { x: number; y: number }, r = R + 0.02) {
@@ -16,7 +16,7 @@ function trim(A: { x: number; y: number }, Q: { x: number; y: number }, r = R + 
   return { x: A.x + (r * (Q.x - A.x)) / d, y: A.y + (r * (Q.y - A.y)) / d };
 }
 
-function edgePath(a: number, b: number, active: Set<number>): string {
+export function edgePath(a: number, b: number, active: Set<number>): string {
   const A0 = P(a), B0 = P(b);
   const key = [NAMES[a], NAMES[b]].sort().join('-');
   if (key === 'X_B-X_T') {
@@ -63,6 +63,10 @@ function Label({ id, x, y }: { id: number; x: number; y: number }) {
   );
 }
 
+/** libration points on their true lines: L1/L2/L3 on the Earth-Moon axis, L4/L5 between E_T/E_B and E_R (y up) */
+export const LPTS: [string, number, number][] = [['L1', 1.6, 0], ['L2', 3.43, 0], ['L3', -1.98, 0], ['L4', -0.42, 1.0], ['L5', -0.42, -1.0]];
+export const GRAPH_BOX: [number, number, number, number] = [-3.1, -2.75, 9.1, 5.5];
+
 export function GraphView({ graph, word, allowed, onPick }: Props) {
   const onWord = new Set<string>();
   for (let q = 1; q < word.length; q++) onWord.add([word[q - 1], word[q]].sort().join('-'));
@@ -82,7 +86,7 @@ export function GraphView({ graph, word, allowed, onPick }: Props) {
         );
       })}
       {/* libration points on their true lines: L1/L2/L3 on the Earth-Moon axis, L4/L5 between E_T/E_B and E_R */}
-      {([['L1', 1.6, 0], ['L2', 3.43, 0], ['L3', -1.98, 0], ['L4', -0.42, 1.0], ['L5', -0.42, -1.0]] as [string, number, number][]).map(([n, x, y]) => (
+      {LPTS.map(([n, x, y]) => (
         <g key={n}>
           <text x={x} y={-y} fontSize={0.2} fill="#c81e1e" textAnchor="middle" dominantBaseline="central">★</text>
           <text x={x} y={-y + (y < 0 ? 0.2 : -0.2)} fontSize={0.14} fill="#c81e1e" textAnchor="middle" dominantBaseline="central">{n}</text>

@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RegionView } from './RegionView';
-import { GraphView } from './GraphView';
+import { GraphView, edgePath, P as gP, R as gR, LPTS, GRAPH_BOX } from './GraphView';
+import { ExportDialog } from './ExportDialog';
+import { trajFigure, graphFigure, type FigStyle } from './figure';
+import { figureMeta } from './figData';
+import { ALL_IDS, COLORS, textOn } from '../core/symbols';
 import { CSlider, Chip, ReturnSel, COLOR0, type Color } from './widgets';
 import { CompareScreen } from './CompareScreen';
 import { ModelPanel, ModelQuick, modelOf, phaseText, useEpochInfo, type Perturb } from './ModelPanel';
@@ -56,7 +60,8 @@ export function App() {
   const [fitBurns, setFitBurns] = useState(true);
   const [missionBusy, setMissionBusy] = useState('');
   const [missionSrc, setMissionSrc] = useState<MissionSource | null>(null);
-  const [nonce, setNonce] = useState(0); // remounts the screens after opening a design
+  const [nonce, setNonce] = useState(0);
+  const [wordExport, setWordExport] = useState(false); // remounts the screens after opening a design
 
   const graph = useMemo(() => graphAt(regimeIndex(C)), [C]);
   const allowed = useMemo(() => {
@@ -299,6 +304,20 @@ export function App() {
     }
   };
 
+  // ---------------------------------------------------------------- screen 1 figures (partition or graph)
+  const wordText = word.length ? `word: ${word.map((i) => NAMES[i]).join(' → ')}` : '';
+  const regionsFig = (st: FigStyle) => trajFigure({ C, x: [], y: [], start: 0, section: entryOk ? piece : null, overlay: ovAll, emph: word.length ? new Set(word) : null, wordLine: wordText ? `${wordText}   (C = ${C.toFixed(4)})` : `C = ${C.toFixed(4)}` }, st, NAMES);
+  const graphFig = (st: FigStyle) => graphFigure({
+    nodes: ALL_IDS.map((id) => { const q = gP(id); return { id, x: q.x, y: q.y, name: NAMES[id], rgb: COLORS[id].map((c) => Math.round(c * 255)), text: textOn(COLORS[id]), active: graph.active.has(id), visits: word.map((w, k) => (w === id ? k + 1 : 0)).filter(Boolean) }; }),
+    edges: graph.edges.map((e) => ({ d: edgePath(e.a, e.b, graph.active), hot: word.some((_, q) => q > 0 && [word[q - 1], word[q]].sort().join() === [e.a, e.b].sort().join()) })),
+    lpts: LPTS.map(([n, x, y]) => [n, x, -y] as [string, number, number]), box: GRAPH_BOX, R: gR,
+    wordLine: `G(${graph.regime}) at C = ${C.toFixed(4)}${wordText ? ` · ${wordText}` : ''}`,
+  }, st);
+  const wordRecord = async (o: { file: string; format: string; style: object; dpi: number }) => ({
+    ...designOf(), purpose: 'figure', screen: 'word',
+    figure: figureMeta(view === 'graph' ? 'symbolic graph' : 'partition (regions)', o, { C_ref: C, regime: graph.regime, word: word.map((i) => NAMES[i]), section: entryOk ? `${NAMES[src]} -> ${NAMES[tgt]}` : null, mission_overlay: !!ovAll }),
+  });
+
   // shared model box of screens 2-5, with the Earth-return radius
   const controls = (
     <div className="model-and-ret">
@@ -340,6 +359,9 @@ export function App() {
               <button className={view === 'regions' ? 'on' : ''} onClick={() => setView('regions')}>Regions</button>
               <button className={view === 'graph' ? 'on' : ''} onClick={() => setView('graph')}>Graph</button>
             </div>
+            <button className="overlay export-btn" onClick={() => setWordExport(true)} title="a publication figure of this view (PDF / SVG / PNG) with its settings file">Export figure…</button>
+            {wordExport && <ExportDialog kind={view === 'graph' ? 'graph' : 'regions'} base={`${view === 'graph' ? 'graph' : 'regions'}_C${C.toFixed(4)}${word.length ? '_' + word.map((i) => NAMES[i].replace('_', '')).join('-') : ''}`}
+              build={view === 'graph' ? graphFig : regionsFig} record={wordRecord} onClose={() => setWordExport(false)} />}
             <button className="overlay left model-btn" onClick={() => setShowModel((s) => !s)}>
               Model: <b className={model.valid ? '' : 'badtxt'}>{model.name}</b> ▾
             </button>

@@ -312,8 +312,8 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
   HFEM can then be run with about the same geometry.
 
 ## Publication figures
-**Export figure…** (screen 2, screen 3 panels and its point trajectories, screen 4) draws the figure again,
-without buttons or menus:
+**Export figure…** (screen 1 regions or graph, screen 2, screen 3 panels and its point trajectories, screen 4)
+draws the figure again, without buttons or menus:
 - **PDF** for the paper (Overleaf: `\includegraphics{file.pdf}`), **SVG** to edit in Inkscape / Illustrator,
   **PNG** at 300, 600 or 1200 dpi for slides.
 - Axes, ticks, text, legend, section dividers and part labels, class boundary lines, mission crossings, region
@@ -324,6 +324,14 @@ without buttons or menus:
   Liberation Sans (metric-compatible with Arial, SIL Open Font License, embedded in the PDF).
 - Trajectory figures: Earth–Moon view, Moon view or a view fitted to the trajectory; region colors full, pale
   or none; region names on or off. Past (backward) parts are dashed.
+
+**Figure recipes.** A multi-panel paper figure can be scripted with the same engine and renderer. `tools/figure1.ts`
+makes Figure 1 (a: regions and symbols; b: the required word and the start section on the symbolic graph; c:
+the symbolic map of the section with the initial conditions that realize the word and three representative
+points; d: their trajectories with their actual words). Run `npx vite`, open `/tools/figure1.html` and press
+the button: it writes the figure as PDF, PNG and SVG plus its settings file (spec, results and reference
+trajectories). The parameters are in `SPEC` at the top of the file (CR3BP, C = 3.06, E_R → M_L → M_B1 → M_B2 →
+M_R → X_B, section E_R → M_L, 257 × 257). Check the recipes with `npx tsc -p tsconfig.tools.json`.
 
 **Settings file.** With every figure the app can save `<name>.json` next to it. It is a full design file (Open…
 reads it) plus:

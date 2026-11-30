@@ -74,12 +74,12 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const f2 = (v: number) => +v.toFixed(2);
 
 // ------------------------------------------------------------------ SVG builder (user units = pt)
+let NID = 0; // ids unique across figures, so panels can be composed into one figure
 export class Svg {
   out: string[] = [];
   defs: string[] = [];
-  private nid = 0;
   constructor(public W: number, public H: number) {}
-  id(p: string) { return `${p}${++this.nid}`; }
+  id(p: string) { return `${p}${++NID}`; }
   raw(s: string) { this.out.push(s); }
   rect(x: number, y: number, w: number, h: number, a: string) { this.out.push(`<rect x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}" ${a}/>`); }
   line(x1: number, y1: number, x2: number, y2: number, a: string) { this.out.push(`<line x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}" ${a}/>`); }
@@ -186,6 +186,8 @@ export interface MapPanel {
   dividers?: number[]; parts?: { u0: number; u1: number; label: string }[];
   marks?: { u: number; v: number }[]; pick?: { u: number; v: number } | null;
   title?: string;
+  /** numbered points (e.g. representative initial conditions) */
+  points?: { u: number; v: number; label: string; color: string }[];
 }
 /** the cells as an image: nearest-neighbor upscaled (no smoothing in any viewer), striped where the velocity
  *  points away from the target */
@@ -242,6 +244,7 @@ function drawPanel(b: Svg, p: MapPanel, x: number, y: number, s: number, fs: num
   }
   if (st.pick && p.pick) b.circle(X(p.pick.u), Y(p.pick.v), fs * 0.35, `fill="#fff" stroke="#000" stroke-width="0.6"`);
   b.raw('</g>');
+  for (const q of p.points ?? []) numbered(b, X(q.u), Y(q.v), q.label, q.color, fs);
   for (const pt of p.parts ?? []) {
     const a = Math.max(p.u0, pt.u0), e = Math.min(p.u1, pt.u1);
     if (e - a < 0.12 * (p.u1 - p.u0)) continue;
@@ -291,18 +294,26 @@ export interface TrajFigData {
   x: number[]; y: number[]; start: number; // samples; past = [0, start], future = [start, end]
   overlay?: { x: number[]; y: number[] } | null;
   section?: Piece | null;
-  extra?: { x: number[]; y: number[]; color: string; label: string }[]; // several trajectories (screen 3)
+  extra?: { x: number[]; y: number[]; color: string; label: string; num?: string }[]; // several trajectories (screen 3); num = marker at the start
+  /** partition figure (screen 1): the regions of the word in full color, the others pale */
+  emph?: Set<number> | null;
+  /** a line of text under the figure (e.g. the word) */
+  wordLine?: string;
+  /** colored text lines under the figure (e.g. the word of each trajectory) */
+  notes?: { text: string; color: string; num?: string }[];
+  /** hide the legend items of the extra trajectories (when notes list them) */
+  noExtraLegend?: boolean;
 }
 const NAME_OF: Record<number, string> = {};
 export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, string>) {
   Object.assign(NAME_OF, names);
   const fs = st.fontPt, W = st.widthMm * PT_PER_MM;
   let v: View;
-  if (st.view === 'fit') {
+  if (st.view === 'fit' && (d.x.length || d.extra?.length)) {
     const xs = [...d.x, ...(d.extra ?? []).flatMap((e) => e.x)], ys = [...d.y, ...(d.extra ?? []).flatMap((e) => e.y)];
     const a = Math.min(...xs), bx = Math.max(...xs), c = Math.min(...ys), e = Math.max(...ys), m = 0.08 * Math.max(bx - a, e - c, 0.05);
     v = { x0: a - m, x1: bx + m, y0: c - m, y1: e + m };
-  } else v = VIEWS[st.view];
+  } else v = VIEWS[st.view === 'fit' ? 'earth-moon' : st.view];
   const left = fs * 4.4, right = fs * 0.6, top = st.title ? fs * 1.9 : fs * 0.5, xLabH = fs * 3.0;
   const pw = W - left - right, ph = Math.min(pw * ((v.y1 - v.y0) / (v.x1 - v.x0)), pw * 1.3);
   // equal axes: widen the shorter side
@@ -310,15 +321,18 @@ export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, s
   if (sx / sy > pw / ph) sy = (sx * ph) / pw; else sx = (sy * pw) / ph;
   v = { x0: cx - sx / 2, x1: cx + sx / 2, y0: cy - sy / 2, y1: cy + sy / 2 };
   const items: LegendItem[] = [];
-  if (d.extra?.length) d.extra.forEach((e) => items.push({ label: e.label, line: { color: e.color } }));
-  else {
+  if (d.extra?.length) { if (!d.noExtraLegend) d.extra.forEach((e) => items.push({ label: e.label, line: { color: e.color } })); }
+  else if (d.x.length) {
     if (d.start > 0) items.push({ label: 'past (backward)', line: { color: '#6b7280', dash: '2 1.2' } });
     items.push({ label: d.start > 0 ? 'future (forward)' : 'trajectory', line: { color: '#000' } });
   }
+  if (d.section && !d.x.length) items.push({ label: 'section', line: { color: '#16a34a', width: 1.4 } });
   if (d.overlay) items.push({ label: 'real mission', line: { color: '#9333ea', width: 0.6 } });
-  items.push({ label: 'section point', dot: '#dc2626' });
-  const legH = st.legend === 'none' ? 0 : legendSize(items, fs, W - fs).h + fs * 0.4;
-  const H = top + ph + xLabH + legH;
+  if (d.x.length) items.push({ label: 'section point', dot: '#dc2626' });
+  const legH = st.legend === 'none' || !items.length ? 0 : legendSize(items, fs, W - fs).h + fs * 0.4;
+  const wordRuns = d.wordLine ? runsOf(d.wordLine) : null;
+  const notesH = (d.notes?.length ?? 0) * fs * 1.6;
+  const H = top + ph + xLabH + legH + (wordRuns ? fs * 1.8 : 0) + notesH + (notesH ? fs * 0.4 : 0);
   const b = new Svg(W, H);
   if (st.title) b.text(runsOf(st.title), fs * 0.3, fs * 1.2, fs, { bold: true });
   const x = left, y = top;
@@ -334,7 +348,7 @@ export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, s
       let c = [1, 1, 1];
       if (lab) {
         c = st.regions === 'none' ? [0.97, 0.97, 0.97] : [...COLORS[lab]];
-        if (st.regions === 'pale') c = c.map((q) => 0.42 * q + 0.58);
+        if (st.regions === 'pale' || (d.emph && !d.emph.has(lab))) c = c.map((q) => 0.42 * q + 0.58);
         const edge = (i > 0 && R.w[k - 1] < d.C) || (i < nx - 1 && R.w[k + 1] < d.C) || (j > 0 && R.w[k - nx] < d.C) || (j < ny - 1 && R.w[k + nx] < d.C);
         if (edge) c = [0.25, 0.25, 0.25];
       }
@@ -359,7 +373,7 @@ export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, s
   if (d.section) {
     const pc = d.section, n = 120, pts: [number, number][] = [];
     for (let q = 0; q <= n; q++) pts.push(pc.shape.pt(pc.s0 + ((pc.s1 - pc.s0) * q) / n));
-    b.path(poly(pts), `fill="none" stroke="#16a34a" stroke-width="1.4" stroke-opacity="0.85"`);
+    b.path(poly(pts), `fill="none" stroke="#16a34a" stroke-width="1.4"`);
   }
   // bodies and libration points
   const S = (r: number) => (r / (v.x1 - v.x0)) * pw;
@@ -373,11 +387,12 @@ export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, s
   star(X_L1, 0, '#e11d48'); star(X_L2, 0, '#d946ef'); star(X_L3, 0, '#333'); star(L4[0], L4[1], '#333'); star(L4[0], -L4[1], '#333');
   if (d.overlay) b.path(poly(d.overlay.x.map((u, q) => [u, d.overlay!.y[q]])), `fill="none" stroke="#9333ea" stroke-width="0.6"`);
   for (const e of d.extra ?? []) b.path(poly(e.x.map((u, q) => [u, e.y[q]])), `fill="none" stroke="${e.color}" stroke-width="0.7"`);
+  for (const e of d.extra ?? []) if (e.num && e.x.length) { b.raw('</g>'); numbered(b, X(e.x[0]), Y(e.y[0]), e.num, e.color, fs); b.raw(`<g ${cl}>`); }
   if (!d.extra?.length) {
     if (d.start > 0) b.path(poly(d.x.slice(0, d.start + 1).map((u, q) => [u, d.y[q]])), `fill="none" stroke="#6b7280" stroke-width="0.7" stroke-dasharray="2 1.2"`);
     b.path(poly(d.x.slice(d.start).map((u, q) => [u, d.y[q + d.start]])), `fill="none" stroke="#000" stroke-width="0.8"`);
   }
-  if (d.x.length) b.circle(X(d.x[d.start] ?? d.x[0]), Y(d.y[d.start] ?? d.y[0]), fs * 0.3, `fill="#dc2626" stroke="#000" stroke-width="0.3"`);
+  if (d.x.length && !d.extra?.length) b.circle(X(d.x[d.start] ?? d.x[0]), Y(d.y[d.start] ?? d.y[0]), fs * 0.3, `fill="#dc2626" stroke="#000" stroke-width="0.3"`);
   b.raw('</g>');
   // region names at the accessible pixel nearest to each centroid
   if (st.labels && st.regions !== 'none') {
@@ -395,7 +410,98 @@ export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, s
     }
   }
   axes(b, x, y, pw, ph, v.x0, v.x1, v.y0, v.y1, fs, { xTicks: true, yTicks: true, xLabel: 'x [Earth–Moon units, rotating pulsating frame]', yLabel: 'y [Earth–Moon units]' });
-  if (st.legend !== 'none') drawLegend(b, items, fs * 0.5, y + ph + xLabH, fs, W - fs);
+  if (st.legend !== 'none' && items.length) drawLegend(b, items, fs * 0.5, y + ph + xLabH, fs, W - fs);
+  let ny0 = y + ph + xLabH + legH + (wordRuns ? fs * 1.8 : 0);
+  if (wordRuns) b.text(wordRuns, fs * 0.5, y + ph + xLabH + legH + fs * 1.2, fs);
+  for (const n of d.notes ?? []) {
+    ny0 += fs * 1.6; let x0 = fs * 0.5;
+    if (n.num) { numbered(b, x0 + fs * 0.6, ny0 - fs * 0.35, n.num, n.color, fs); x0 += fs * 1.6; }
+    b.text(runsOf(n.text), x0, ny0, fs, { fill: n.num ? '#000' : n.color });
+  }
+  return b;
+}
+
+/** a numbered marker: colored disc with a white number */
+export function numbered(b: Svg, x: number, y: number, label: string, color: string, fs: number) {
+  const r = fs * 0.62;
+  b.circle(x, y, r, `fill="${color}" stroke="#fff" stroke-width="0.6"`);
+  b.text(label, x, y + fs * 0.27, fs * 0.8, { anchor: 'middle', bold: true, fill: '#fff' });
+}
+
+/** several figures side by side / stacked in one figure, each with a bold panel letter */
+export function compose(parts: { svg: Svg; x: number; y: number; letter?: string }[], letterPt = 9) {
+  const W = Math.max(...parts.map((p) => p.x + p.svg.W)), H = Math.max(...parts.map((p) => p.y + p.svg.H));
+  const b = new Svg(W, H + 0);
+  for (const p of parts) {
+    b.defs.push(...p.svg.defs);
+    b.raw(`<g transform="translate(${f2(p.x)} ${f2(p.y)})">${p.svg.out.join('')}</g>`);
+    if (p.letter) b.text(p.letter, p.x + 1, p.y + letterPt * 0.95, letterPt, { bold: true });
+  }
+  return b;
+}
+
+// ------------------------------------------------------------------ symbolic graph (screen 1)
+export interface GraphFigData {
+  nodes: { id: number; x: number; y: number; name: string; rgb: number[]; text: string; active: boolean; visits: number[] }[];
+  edges: { d: string; hot: boolean; section?: boolean }[]; // SVG paths in graph units (y down); section = the start edge
+  lpts: [string, number, number][]; // name, x, y (y down)
+  box: [number, number, number, number]; // x0, y0, w, h in graph units
+  R: number;
+  wordLine?: string; // lines separated by \n
+  bodyLabels?: boolean; // 'Earth' / 'Moon' under E_C / M_C (default on)
+}
+const blend = (c: number[], a: number) => c.map((q) => Math.round(q * a + 255 * (1 - a)));
+export function graphFigure(d: GraphFigData, st: FigStyle) {
+  const fs = st.fontPt, W = st.widthMm * PT_PER_MM, [gx, gy, gw, gh] = d.box;
+  const top = st.title ? fs * 1.9 : fs * 0.4, sc = (W - fs) / gw, ph = gh * sc;
+  const lines = d.wordLine ? d.wordLine.split('\n').map(runsOf) : [];
+  const H = top + ph + (lines.length ? fs * (0.6 + 1.5 * lines.length) : fs * 0.4);
+  const b = new Svg(W, H);
+  if (st.title) b.text(runsOf(st.title), fs * 0.3, fs * 1.2, fs, { bold: true });
+  const X = (u: number) => fs * 0.5 + (u - gx) * sc, Y = (w: number) => top + (w - gy) * sc;
+  const arrow = (tip: [number, number], from: [number, number], col: string, size: number) => {
+    const dx = tip[0] - from[0], dy = tip[1] - from[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+    const bx = tip[0] - ux * size, by = tip[1] - uy * size, w = size * 0.45;
+    b.path(`M${f2(tip[0])} ${f2(tip[1])}L${f2(bx - uy * w)} ${f2(by + ux * w)}L${f2(bx + uy * w)} ${f2(by - ux * w)}Z`, `fill="${col}"`);
+  };
+  for (const e of d.edges) {
+    const nums = (e.d.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number);
+    if (nums.length < 4) continue;
+    const pts: [number, number][] = []; for (let q = 0; q + 1 < nums.length; q += 2) pts.push([X(nums[q]), Y(nums[q + 1])]);
+    const cmds = e.d.replace(/[\d.,\-e\s]+/g, ' ').trim().split(/\s+/);
+    let dd = '', k = 0;
+    for (const c of cmds) {
+      const n = c === 'M' || c === 'L' ? 1 : c === 'Q' ? 2 : c === 'C' ? 3 : 0;
+      dd += c + pts.slice(k, k + n).map(([u, w]) => `${f2(u)} ${f2(w)}`).join(' '); k += n;
+    }
+    const col = e.section ? '#16a34a' : e.hot ? '#0f172a' : '#666', size = fs * (e.hot || e.section ? 0.75 : 0.55);
+    if (e.section) b.path(dd, `fill="none" stroke="#bbf7d0" stroke-width="4"`);
+    b.path(dd, `fill="none" stroke="${col}" stroke-width="${e.hot || e.section ? 1.3 : 0.45}"`);
+    arrow(pts[0], pts[1], col, size); arrow(pts[pts.length - 1], pts[pts.length - 2], col, size);
+  }
+  for (const [n, u, w] of d.lpts) {
+    let p = '';
+    for (let q = 0; q < 10; q++) { const r = q % 2 ? fs * 0.2 : fs * 0.5, a = -Math.PI / 2 + (q * Math.PI) / 5; p += `${q ? 'L' : 'M'}${f2(X(u) + r * Math.cos(a))} ${f2(Y(w) + r * Math.sin(a))}`; }
+    b.path(p + 'Z', `fill="#c81e1e"`);
+    b.text(n, X(u), Y(w) + (w > 0 ? fs * 1.25 : -fs * 0.75), fs * 0.8, { anchor: 'middle', fill: '#c81e1e' });
+  }
+  const r = d.R * sc;
+  for (const nd of d.nodes) {
+    const a = nd.active ? 1 : 0.12, fill = blend(nd.rgb, a);
+    b.circle(X(nd.x), Y(nd.y), r, `fill="rgb(${fill.join(',')})" stroke="rgb(${blend([17, 17, 17], a).join(',')})" stroke-width="0.5"`);
+    b.text(runsOf(nd.name), X(nd.x), Y(nd.y) + fs * 0.35, fs * 1.05, { anchor: 'middle', bold: true, fill: nd.active ? nd.text : `rgb(${blend([0, 0, 0], a).join(',')})` });
+    if (nd.visits.length) {
+      const lab = nd.visits.length <= 2 ? nd.visits.join(',') : `${nd.visits[0]},${nd.visits[1]}+${nd.visits.length - 2}`;
+      const w = Math.max(fs * 1.2, textWidth(lab, fs * 0.75, true) + fs * 0.6), cx = X(nd.x) + r * 0.85, cy = Y(nd.y) - r * 0.85;
+      b.rect(cx - w / 2, cy - fs * 0.6, w, fs * 1.2, `rx="${f2(fs * 0.6)}" fill="#0f172a"`);
+      b.text(lab, cx, cy + fs * 0.27, fs * 0.75, { anchor: 'middle', bold: true, fill: '#fff' });
+    }
+  }
+  if (d.bodyLabels !== false) {
+    b.text('Earth', X(-0.75), Y(0.47), fs * 0.85, { anchor: 'middle', fill: '#c81e1e' });
+    b.text('Moon', X(2.5), Y(0.47), fs * 0.85, { anchor: 'middle', fill: '#c81e1e' });
+  }
+  lines.forEach((r, q) => b.text(r, fs * 0.5, top + ph + fs * (1.4 + 1.5 * q), fs));
   return b;
 }
 
