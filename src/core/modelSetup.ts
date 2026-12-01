@@ -33,6 +33,9 @@ export interface EpochInfo { f0: number; hrPhase: number; ecc: [number, number];
 export async function epochInfo(jd: number): Promise<EpochInfo> {
   const P = await load<Phases>('phases.json');
   const [qe, qi] = await Promise.all([load<QPOData>('qpo_ecc.json'), load<QPOData>('qpo_inc.json')]);
+  return infoAt(P, qe, qi, jd);
+}
+function infoAt(P: Phases, qe: QPOData, qi: QPOData, jd: number): EpochInfo {
   const x = jd - P.jd0;
   const d = Math.max(0, Math.min(P.rows.length - 2, Math.floor(x)));
   const dt = x - d, r = P.rows[d], r1 = P.rows[d + 1];
@@ -173,6 +176,44 @@ export async function closestEpoch(kind: ModelKind, target: { f0?: number; hrPha
     if (d < best.d) best = { jd, d };
   }
   return { jd: best.jd, errDeg: (best.d * 180) / Math.PI, angles: ang(await epochInfo(best.jd)).map((v) => (v * 180) / Math.PI) };
+}
+
+/** target phase angles [deg] for searchEpochs; a missing one is free */
+export interface PhaseTarget { th1?: number; th2?: number; th3?: number; f0?: number }
+export interface EpochHit { jd: number; rmsDeg: number; maxDeg: number; th1: number; th2: number; th3: number; f0: number }
+/** Epochs in the phase table (2020–2035) whose phase angles are jointly closest to the targets: theta1 (eccentricity
+ *  phase of the QPO), theta2 (Sun phase; mean of the two QPO fits, which agree within ~2.4 deg), theta3 (nodal phase)
+ *  and f0 (true anomaly of the Moon). Scan every 2 h, refine each local minimum to about a minute, return the best
+ *  `n` at least `sepDays` apart, ranked by the RMS angle error. */
+export async function searchEpochs(t: PhaseTarget, o: { jdA?: number; jdB?: number; n?: number; sepDays?: number } = {}): Promise<EpochHit[]> {
+  const P = await load<Phases>('phases.json');
+  const [qe, qi] = await Promise.all([load<QPOData>('qpo_ecc.json'), load<QPOData>('qpo_inc.json')]);
+  const keys = (['th1', 'th2', 'th3', 'f0'] as const).filter((k) => t[k] !== undefined && Number.isFinite(t[k]!));
+  if (!keys.length) return [];
+  const R = Math.PI / 180, dd = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  const angs = (jd: number) => { const E = infoAt(P, qe, qi, jd); return { th1: E.ecc[0], th2: Math.atan2(Math.sin(E.ecc[1]) + Math.sin(E.inc[1]), Math.cos(E.ecc[1]) + Math.cos(E.inc[1])), th3: E.inc[0], f0: E.f0 }; };
+  const cost = (jd: number) => { const a = angs(jd); let s = 0; for (const k of keys) { const d = dd(a[k], t[k]! * R); s += d * d; } return s / keys.length; };
+  const lo = Math.max(P.jd0, o.jdA ?? P.jd0), hi = Math.min(P.jd0 + P.rows.length - 2, o.jdB ?? Infinity), h = 2 / 24;
+  const N = Math.floor((hi - lo) / h), c = new Float64Array(N + 1);
+  for (let k = 0; k <= N; k++) c[k] = cost(lo + k * h);
+  const mins: number[] = [];
+  for (let k = 1; k < N; k++) if (c[k] <= c[k - 1] && c[k] <= c[k + 1]) mins.push(k);
+  const refined = mins.map((k) => {
+    let a = lo + (k - 1) * h, b = lo + (k + 1) * h; // golden-section search on the bracket
+    const g = (Math.sqrt(5) - 1) / 2;
+    let x1 = b - g * (b - a), x2 = a + g * (b - a), f1 = cost(x1), f2 = cost(x2);
+    while (b - a > 1 / 1440) { if (f1 < f2) { b = x2; x2 = x1; f2 = f1; x1 = b - g * (b - a); f1 = cost(x1); } else { a = x1; x1 = x2; f1 = f2; x2 = a + g * (b - a); f2 = cost(x2); } }
+    const jd = (a + b) / 2;
+    return { jd, c: cost(jd) };
+  }).sort((x, y) => x.c - y.c);
+  const out: EpochHit[] = [], sep = o.sepDays ?? 3;
+  for (const r of refined) {
+    if (out.some((q) => Math.abs(q.jd - r.jd) < sep)) continue;
+    const a = angs(r.jd), w = (v: number) => (((v / R) % 360) + 360) % 360;
+    out.push({ jd: r.jd, rmsDeg: Math.sqrt(r.c) / R, maxDeg: Math.max(...keys.map((k) => Math.abs(dd(a[k], t[k]! * R)) / R)), th1: w(a.th1), th2: w(a.th2), th3: w(a.th3), f0: w(a.f0) });
+    if (out.length >= (o.n ?? 5)) break;
+  }
+  return out;
 }
 
 export const MODEL_LABEL: Record<ModelKind, string> = {

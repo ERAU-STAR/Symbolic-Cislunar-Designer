@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ModelKind } from '../core/models';
-import { epochInfo, jdOf, closestEpoch, EPOCH_MAX, type EpochInfo, type PhaseOverride } from '../core/modelSetup';
+import { epochInfo, jdOf, closestEpoch, searchEpochs, EPOCH_MAX, type EpochInfo, type PhaseOverride, type EpochHit, type PhaseTarget } from '../core/modelSetup';
 
 // Perturbation switches -> dynamical model (no jargon on the switches).
 export interface Perturb { ecc: boolean; sun: boolean; inc: boolean; ephem: boolean }
@@ -146,6 +146,7 @@ export function ModelQuick({ p, set, epoch, setEpoch, ov, setOv }: { p: Perturb;
         <button onClick={() => setEpoch(shiftEpoch(epoch, 1))}>+1 d</button>
         <button onClick={() => setEpoch(shiftEpoch(epoch, 7))}>+7 d</button>
       </div>
+      <EpochByPhase setEpoch={(iso) => { setEpoch(iso); setOv?.(null); }} />
       {specs && setOv && E0 && (
         <div className="phase-box">
           <label className="switch small"><input type="checkbox" checked={custom} onChange={(e) => setOv(e.target.checked ? {} : null)} /> set the phase angles by hand (instead of from the epoch)</label>
@@ -167,6 +168,60 @@ export function ModelQuick({ p, set, epoch, setEpoch, ov, setOv }: { p: Perturb;
       )}
       {found && <div className="dim small">{found}</div>}
       {kind === 'hfem' && <div className="dim small">HFEM phases come from the ephemeris at the epoch (hand-set angles are not used; use "closest real epoch" in the other models first).</div>}
+    </div>
+  );
+}
+
+/** find real epochs whose phase angles (theta1, theta2, theta3, optionally f0) are jointly closest to target values */
+const ebp = { open: false, on: { th1: true, th2: true, th3: true, f0: false }, val: { th1: 0, th2: 0, th3: 0, f0: 0 }, y0: 2020, y1: 2035 };
+const ANG: { k: keyof PhaseTarget; label: string; title: string }[] = [
+  { k: 'th1', label: 'θ₁', title: 'eccentricity (apsidal) phase of the quasi-periodic Earth–Moon orbit' },
+  { k: 'th2', label: 'θ₂', title: 'Sun phase (mean of the eccentricity and inclination fits, which agree within ~2.4°)' },
+  { k: 'th3', label: 'θ₃', title: 'inclination (nodal) phase of the quasi-periodic Earth–Moon orbit' },
+  { k: 'f0', label: 'f₀', title: "Moon's true anomaly (ER3BP)" },
+];
+function EpochByPhase({ setEpoch }: { setEpoch: (iso: string) => void }) {
+  const [open, setOpen] = useState(ebp.open);
+  const [on, setOn] = useState(ebp.on);
+  const [val, setVal] = useState(ebp.val);
+  const [y0, setY0] = useState(ebp.y0), [y1, setY1] = useState(ebp.y1);
+  const [hits, setHits] = useState<EpochHit[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { Object.assign(ebp, { open, on, val, y0, y1 }); }, [open, on, val, y0, y1]);
+  const iso = (jd: number) => new Date((jd - 2440587.5) * 864e5).toISOString().slice(0, 16);
+  const go = async () => {
+    setBusy(true);
+    const t: PhaseTarget = {}; for (const a of ANG) if (on[a.k]) t[a.k] = val[a.k];
+    setHits(await searchEpochs(t, { jdA: jdOf(`${y0}-01-01T00:00`), jdB: jdOf(`${y1}-12-31T23:59`), n: 6 }));
+    setBusy(false);
+  };
+  const years = Array.from({ length: 16 }, (_, k) => 2020 + k);
+  if (!open) return <div className="row small"><button onClick={() => setOpen(true)} title="find the real dates whose phase angles are closest to the values you set, all at once">θ → epoch: find a date by its phase angles…</button></div>;
+  return (
+    <div className="phase-box ebp">
+      <div className="row small"><b>Find an epoch by its phase angles</b><button className="link small" style={{ marginLeft: 'auto' }} onClick={() => setOpen(false)}>close</button></div>
+      <div className="ebp-grid small">
+        {ANG.map((a) => (
+          <label key={a.k} className={`row ${on[a.k] ? '' : 'dimmed'}`} title={a.title}>
+            <input type="checkbox" checked={on[a.k]} onChange={(e) => setOn({ ...on, [a.k]: e.target.checked })} />
+            <b>{a.label}</b> = <input type="number" step={1} value={val[a.k]} disabled={!on[a.k]} style={{ width: 64 }} onChange={(e) => setVal({ ...val, [a.k]: +e.target.value })} />°
+          </label>
+        ))}
+      </div>
+      <div className="row small">between
+        <select value={y0} onChange={(e) => setY0(+e.target.value)}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select> and
+        <select value={y1} onChange={(e) => setY1(+e.target.value)}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select>
+        <button className="primary" onClick={go} disabled={busy || !ANG.some((a) => on[a.k]) || y1 < y0}>{busy ? 'searching…' : 'Search'}</button>
+      </div>
+      {hits && (hits.length ? (
+        <div className="ebp-wrap"><table className="small ebp-table"><thead><tr><th>epoch (TDB)</th><th>RMS</th><th>max</th>{ANG.filter((a) => on[a.k]).map((a) => <th key={a.k}>{a.label}</th>)}<th /></tr></thead>
+          <tbody>{hits.map((h) => (
+            <tr key={h.jd}><td>{iso(h.jd).replace('T', ' ')}</td><td>{h.rmsDeg.toFixed(1)}°</td><td>{h.maxDeg.toFixed(1)}°</td>
+              {ANG.filter((a) => on[a.k]).map((a) => <td key={a.k}>{h[a.k as 'th1'].toFixed(1)}</td>)}
+              <td><button onClick={() => setEpoch(iso(h.jd))}>Use</button></td></tr>
+          ))}</tbody></table></div>
+      ) : <div className="dim small">no epoch found</div>)}
+      <div className="dim small">The angles turn at different rates, so they rarely line up exactly; the list gives the best matches at least 3 days apart, ranked by the RMS of the angle errors. "Use" sets the epoch (and switches hand-set angles off), so every model, HFEM included, runs at that real date.</div>
     </div>
   );
 }

@@ -319,6 +319,13 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
   Each set of phases is cached as its own map.
 - **Closest real epoch**: searches 2020–2035 for the date whose phase angles are closest to the hand-set ones.
   HFEM can then be run with about the same geometry.
+- **θ → epoch** (in every model): set target values for any of θ₁ (eccentricity phase), θ₂ (Sun phase), θ₃
+  (nodal phase) and f₀, and a year range; the app lists the six real dates whose angles are jointly closest
+  (at least 3 days apart, ranked by the RMS angle error, with the largest error). The table is scanned every 2 h
+  and each minimum refined to about a minute. The angles turn at different rates, so they rarely line up
+  exactly: θ₁ = θ₂ = θ₃ = 0 is best met on 2020-04-07 12:14 TDB (RMS 6.2°, max 8.4°), then 2020-03-10 and
+  2025-12-04. "Use" sets the epoch and switches hand-set angles off, so every model, HFEM included, runs at that
+  date.
 
 ## Publication figures
 **Export figure…** (screen 1 regions or graph, screen 2, screen 3 panels and its point trajectories, screen 4)
