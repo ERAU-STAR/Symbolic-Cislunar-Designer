@@ -136,8 +136,18 @@ export async function ephemRange(jdA: number, jdB: number): Promise<{ jdStart: n
   const jdStart = Math.floor(jdA * 24) / 24, n = Math.ceil((jdB - jdStart) * 24) + 2;
   const need = new Set<number>();
   for (let y = yearOf(jdStart) - 1; y <= yearOf(jdB) + 1; y++) if (YEAR_FILES.has(y)) need.add(y);
-  const files = new Map<number, Float32Array>();
-  await Promise.all([...need].map(async (y) => { try { files.set(y, new Float32Array(await load<ArrayBuffer>(`ephem_${y}.b64.txt`, true))); } catch { /* missing year */ } }));
+  // DE440 tables: per hour, Moon r, v (Float64) then Sun r, v (Float32); 72 bytes per row
+  const files = new Map<number, Float64Array>();
+  await Promise.all([...need].map(async (y) => {
+    try {
+      const b = await load<ArrayBuffer>(`ephem440_${y}.b64.txt`, true), dv = new DataView(b), n = b.byteLength / 72, a = new Float64Array(12 * n);
+      for (let k = 0; k < n; k++) {
+        for (let i = 0; i < 6; i++) a[12 * k + i] = dv.getFloat64(72 * k + 8 * i, true);
+        for (let i = 0; i < 6; i++) a[12 * k + 6 + i] = dv.getFloat32(72 * k + 48 + 4 * i, true);
+      }
+      files.set(y, a);
+    } catch { /* missing year */ }
+  }));
   const tab = new Float64Array(12 * n);
   for (let q = 0; q < n; q++) {
     const jd = jdStart + q / 24, y = yearOf(jd);
@@ -217,5 +227,5 @@ export async function searchEpochs(t: PhaseTarget, o: { jdA?: number; jdB?: numb
 }
 
 export const MODEL_LABEL: Record<ModelKind, string> = {
-  cr3bp: 'CR3BP', er3bp: 'ER3BP', hr4bp: 'HR4BP', qhr4bp_ecc: 'QHR4BP (eccentricity)', qhr4bp_inc: 'QHR4BP (inclination)', hfem: 'HFEM (DE421 ephemeris)',
+  cr3bp: 'CR3BP', er3bp: 'ER3BP', hr4bp: 'HR4BP', qhr4bp_ecc: 'QHR4BP (eccentricity)', qhr4bp_inc: 'QHR4BP (inclination)', hfem: 'HFEM (DE440 ephemeris)',
 };

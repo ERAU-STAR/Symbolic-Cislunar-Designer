@@ -6,7 +6,7 @@ import type { JobMsg, JobResult, InitMsg } from './worker';
 import type { ModelParams } from './models';
 import { cacheGet, cachePut } from './cache';
 
-export const ENGINE_VERSION = 'models-dop853-v5';
+export const ENGINE_VERSION = 'models-dop853-v6'; // v6: DE440 ephemeris tables
 
 export interface MapParams {
   C: number;

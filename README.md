@@ -403,11 +403,11 @@ In VNB, V is the velocity relative to the body (Moon or Earth), N is the orbit n
 | Sun | HR4BP (bicircular) | θ₂ (Sun angle) |
 | Sun + eccentricity | QHR4BP (eccentricity data) | θ₁, θ₂ |
 | Sun + inclination | QHR4BP (inclination data) | θ₃, θ₂ |
-| full ephemeris | HFEM: Earth, Moon and Sun point masses, JPL DE421 | ephemeris |
+| full ephemeris | HFEM: Earth, Moon and Sun point masses, JPL DE440 | ephemeris |
 
 - **Phases**: for each epoch (TDB) the phases come from `public/data/phases.json`. These are the same per-epoch
   fits as the Python/MATLAB pipeline. The QHR4BP quasi-periodic data are in `qpo_ecc.json` and `qpo_inc.json`.
-- **HFEM**: uses hourly Float32 ephemeris tables, `public/data/ephem_YYYY.b64.txt`, for 2011–2012 and 2020–2035.
+- **HFEM**: uses hourly JPL DE440 tables, `public/data/ephem440_YYYY.b64.txt` (Moon in Float64, Sun in Float32), for 2011–2012 and 2020–2035; see `tools/data/README.md`.
   It can be built over any span inside them.
 - **Same section point in every model**: section states use the "same position + instantaneous angular rate"
   convention in the pulsating instantaneous Earth–Moon frame. A point (ψ₁ or s, ψ₂, z, ψ₃, C) therefore means

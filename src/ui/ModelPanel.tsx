@@ -7,7 +7,7 @@ export interface Perturb { ecc: boolean; sun: boolean; inc: boolean; ephem: bool
 export interface ModelChoice { kind: ModelKind | null; name: string; valid: boolean; note: string }
 
 export function modelOf(p: Perturb): ModelChoice {
-  if (p.ephem) return { kind: 'hfem', name: 'HFEM', valid: true, note: 'Full ephemeris: Earth, Moon and Sun from JPL DE421.' };
+  if (p.ephem) return { kind: 'hfem', name: 'HFEM', valid: true, note: 'Full ephemeris: Earth, Moon and Sun from JPL DE440.' };
   if (!p.sun && !p.ecc && !p.inc) return { kind: 'cr3bp', name: 'CR3BP', valid: true, note: 'Circular Earth-Moon problem; C is conserved.' };
   if (!p.sun && p.ecc && !p.inc) return { kind: 'er3bp', name: 'ER3BP', valid: true, note: 'Eccentric Moon orbit (e = 0.055); phase f0 from the epoch.' };
   if (p.sun && !p.ecc && !p.inc) return { kind: 'hr4bp', name: 'HR4BP', valid: true, note: 'Sun added; Earth-Moon on the circular Hill variation orbit.' };

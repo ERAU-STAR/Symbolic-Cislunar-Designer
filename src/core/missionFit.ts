@@ -1,5 +1,5 @@
 // Re-fit a mission's maneuvers in the app's own model so the designed trajectory follows the real one.
-// The detected impulses are only first guesses: the model (point-mass HFEM, DE421) drifts from the
+// The detected impulses are only first guesses: the model (point-mass HFEM, DE440) drifts from the
 // flown path (tens of km by a 130 km lunar flyby) and a finite burn is not an impulse. Each burn,
 // in time order, is solved (Newton, finite-difference Jacobian) so that the model trajectory after it
 // passes through the real position at a target time after the burn.

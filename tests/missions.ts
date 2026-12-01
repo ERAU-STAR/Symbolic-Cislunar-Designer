@@ -1,6 +1,6 @@
 // Mission import: parse, convert, crossings, maneuvers; HFEM reproduces the mission from a crossing.
 import { readFileSync } from 'node:fs';
-(globalThis as any).document = { baseURI: 'file:///home/claude/symapp/public/' };
+(globalThis as any).document = { baseURI: 'file:///home/claude/cislunar-symbolic-designer/public/' };
 (globalThis as any).fetch = async (u: string) => {
   const p = new URL(u).pathname; const b = readFileSync(p);
   return { ok: true, text: async () => b.toString(), json: async () => JSON.parse(b.toString()), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
