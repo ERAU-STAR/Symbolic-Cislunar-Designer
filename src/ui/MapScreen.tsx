@@ -21,7 +21,7 @@ import { propagate } from '../core/cr3bp';
 import { sectionStateOn, intoTarget } from '../core/boundary';
 import { matchLength } from '../core/words';
 import { refTrajectory } from '../core/record';
-import { panelOf, legendItems, resultsOf, figureMeta, resolutionOf, windowOf, referencePoints, refBlock } from './figData';
+import { panelOf, legendItems, countsOf, resultsOf, figureMeta, resolutionOf, windowOf, referencePoints, refBlock } from './figData';
 import { tdbToIso } from '../core/mission';
 const Volume3D = lazy(() => import('./Volume3D').then((m) => ({ default: m.Volume3D })));
 
@@ -351,11 +351,13 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     const parts = anySrc && axes === 'spsi' ? join!.parts : [];
     const dividers = parts.slice(0, -1).flatMap((q, k) => per.map((d) => (q.s1 + parts[k + 1].s0) / 2 + d));
     const labels = parts.flatMap((q) => per.map((d) => ({ u0: q.s0 + d, u1: q.s1 + d, label: `${NAMES[q.src]} → ${NAMES[tgt]}` })));
-    const P = panelOf(state, legend, { dividers, parts: labels, marks: axes === 'spsi' ? marks.map((m) => ({ u: m.u, v: m.v })) : [], pick: pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null,
+    // "every class its own color": a legend without "Other" for the figure only
+    const lgF = st.allClasses && mode === 'classes' ? (() => { const c = countsOf([state]); return buildLegend([...c.keys()], c, mode, coarse, user, userB, { maxClasses: 1e6, depth, highlight: null, scheme, anySrc, srcAlias }); })() : legend;
+    const P = panelOf(state, lgF, { dividers, parts: labels, marks: axes === 'spsi' ? marks.map((m) => ({ u: m.u, v: m.v })) : [], pick: pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null,
       points: axes === 'spsi' ? points.map((p, q) => ({ u: p.u, v: p.v, label: String(q + 1), color: PCOL[q] })) : [] });
     void w;
     const xl = axes === 'zpsi3' ? 'z [Earth–Moon units]' : piece!.shape.label, yl = axes === 'zpsi3' ? 'ψ₃ [deg]' : 'ψ₂ [deg]';
-    return mapFigure([P], legendItems(legend), st, xl, yl);
+    return mapFigure([P], legendItems(lgF, { max: st.legendMax, order: st.legendOrder }), st, xl, yl);
   };
   /** the map with its numbered points beside (or above) their trajectories, each with its actual word */
   const pairBuild = (st: FigStyle) => {
@@ -699,8 +701,8 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
         )}
         <div className="row"><button onClick={() => setShowExport(true)} disabled={!state || !legend || axes === 'vol'} title={axes === 'vol' ? 'figures are made from the 2D maps' : 'a publication figure of this map (PDF / SVG / PNG) with its settings file'}>Export figure…</button>
           {state && state.level < state.p.levels && <span className="dim small">the map is still refining; the figure shows the current level</span>}</div>
-        {showExport && <ExportDialog kind="map" base={figName} build={figBuild} record={figRecord} onClose={() => setShowExport(false)} />}
-        {showPair && <ExportDialog kind="pair" base={`${figName}_points`} build={pairBuild} record={(o) => figRecord({ ...o, pair: true })} onClose={() => setShowPair(false)} />}
+        {showExport && <ExportDialog kind="map" classMode={mode === 'classes'} base={figName} build={figBuild} record={figRecord} onClose={() => setShowExport(false)} />}
+        {showPair && <ExportDialog kind="pair" classMode={mode === 'classes'} base={`${figName}_points`} build={pairBuild} record={(o) => figRecord({ ...o, pair: true })} onClose={() => setShowPair(false)} />}
         {axes === 'spsi' && (
           <div className="pts-box">
             <div className="row small"><b>Points</b>

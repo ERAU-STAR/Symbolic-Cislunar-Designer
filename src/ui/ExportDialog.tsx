@@ -15,10 +15,12 @@ interface Props {
   build: (st: FigStyle) => Svg | null;
   record: (o: FigRecordOpts) => Promise<object>;
   onClose: () => void;
+  /** the map is colored by class (not by your word): the "every class" option applies */
+  classMode?: boolean;
 }
 
-export function ExportDialog({ kind, base, build, record, onClose }: Props) {
-  const [st, setSt] = useState<FigStyle>(() => ({ ...keep.style, legend: keep.style.legend === 'right' && !MAPLIKE.has(kind) ? 'below' : keep.style.legend }));
+export function ExportDialog({ kind, base, build, record, onClose, classMode = false }: Props) {
+  const [st, setSt] = useState<FigStyle>(() => ({ ...STYLE0, ...keep.style, legend: keep.style.legend === 'right' && !MAPLIKE.has(kind) ? 'below' : keep.style.legend }));
   const [format, setFormat] = useState<FigFormat>(keep.format);
   const [dpi, setDpi] = useState(keep.dpi);
   const [json, setJson] = useState(keep.json);
@@ -88,6 +90,24 @@ export function ExportDialog({ kind, base, build, record, onClose }: Props) {
           <div className="row small"><span>Legend</span>
             <div className="seg">{(['right', 'below', 'none'] as const).filter((l) => MAPLIKE.has(kind) || l !== 'right').map((l) => <button key={l} className={st.legend === l ? 'on' : ''} onClick={() => set({ legend: l })}>{l}</button>)}</div>
           </div>
+          {MAPLIKE.has(kind) && (
+            <>
+              {classMode && (
+                <div className="row small"><span>Map colors</span>
+                  <div className="seg">
+                    <button className={!st.allClasses ? 'on' : ''} onClick={() => set({ allClasses: false })} title="the colors of the screen, with the classes beyond the screen's count in &quot;Other&quot;">as on screen</button>
+                    <button className={st.allClasses ? 'on' : ''} onClick={() => set({ allClasses: true })} title="every class gets its own color in the figure (no &quot;Other&quot;)">every class its own color</button>
+                  </div>
+                </div>
+              )}
+              <div className="row small"><span>Legend lists</span>
+                <select value={st.legendMax} onChange={(e) => set({ legendMax: +e.target.value })}>{[5, 8, 10, 12, 15, 20, 30, 0].map((n) => <option key={n} value={n}>{n ? `${n} classes` : 'all classes'}</option>)}</select>
+                <span>ordered by</span>
+                <div className="seg">{(['area', 'color', 'name'] as const).map((o) => <button key={o} className={st.legendOrder === o ? 'on' : ''} onClick={() => set({ legendOrder: o })} title={o === 'area' ? 'largest area first' : o === 'color' ? 'by hue (red, orange, yellow, green, blue, purple), grays last' : 'alphabetical by class word'}>{o}</button>)}</div>
+              </div>
+              <div className="dim small">Classes beyond the list keep their colors on the map and are counted in a note under the legend.</div>
+            </>
+          )}
           {MAPLIKE.has(kind) && (
             <div className="row small">
               <label className="switch"><input type="checkbox" checked={st.lines} onChange={(e) => set({ lines: e.target.checked })} /> class boundary lines</label>

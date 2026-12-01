@@ -18,7 +18,7 @@ import { Sym, ColorBar, type Color } from './widgets';
 import { RegionView, FULL_VIEW } from './RegionView';
 import { ExportDialog } from './ExportDialog';
 import { mapFigure, trajFigure, type FigStyle } from './figure';
-import { panelOf, legendItems, resultsOf, figureMeta, resolutionOf, windowOf, refBlock } from './figData';
+import { panelOf, legendItems, countsOf, resultsOf, figureMeta, resolutionOf, windowOf, refBlock } from './figData';
 import { refTrajectory } from '../core/record';
 import { tdbToIso } from '../core/mission';
 import { phaseText } from './ModelPanel';
@@ -307,8 +307,9 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   };
   const figGrid = (st: FigStyle) => {
     if (!legend || !states.some(Boolean)) return null;
-    const ps = panels.map((pn, k) => (states[k] ? panelOf(states[k]!, legend, { title: `${pn.label}${k === ref ? ' (reference)' : stats?.same[k] != null ? ` · ${stats.same[k]!.toFixed(0)} % same` : ''}`, pick: pick ? { u: pick.psi1, v: pick.psi2 } : null }, diffColor(k)) : null)).filter(Boolean) as ReturnType<typeof panelOf>[];
-    const items = view === 'diff' ? [{ label: 'same class as the reference', rgb: [214, 219, 226] }, { label: 'different class', rgb: [220, 38, 38] }, { label: 'forbidden at this C', rgb: [255, 255, 255] }] : legendItems(legend);
+    const lgF = st.allClasses && mode === 'classes' && view === 'maps' ? (() => { const c = countsOf(states.filter(Boolean) as MapState[]); return buildLegend([...c.keys()], c, mode, coarse, user, userB, { maxClasses: 1e6, depth: color.depth, highlight: null, scheme, anySrc, srcAlias }); })() : legend;
+    const ps = panels.map((pn, k) => (states[k] ? panelOf(states[k]!, lgF, { title: `${pn.label}${k === ref ? ' (reference)' : stats?.same[k] != null ? ` · ${stats.same[k]!.toFixed(0)} % same` : ''}`, pick: pick ? { u: pick.psi1, v: pick.psi2 } : null }, diffColor(k)) : null)).filter(Boolean) as ReturnType<typeof panelOf>[];
+    const items = view === 'diff' ? [{ label: 'same class as the reference', rgb: [214, 219, 226] }, { label: 'different class', rgb: [220, 38, 38] }, { label: 'forbidden at this C', rgb: [255, 255, 255] }] : legendItems(lgF, { max: st.legendMax, order: st.legendOrder });
     return mapFigure(ps, items, st, piece.shape.label, 'ψ₂ [deg]', st.widthMm < 120 ? 2 : 4);
   };
   const figTraj = (st: FigStyle) => {
@@ -343,7 +344,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   const done = states.filter(Boolean).length;
   return (
     <div className="cmp-screen">
-      {exp && <ExportDialog kind={exp} base={exp === 'grid' ? figBase : `${figBase}_trajectories`} build={exp === 'grid' ? figGrid : figTraj} record={(o) => figRecord(exp, o)} onClose={() => setExp(null)} />}
+      {exp && <ExportDialog kind={exp} classMode={mode === 'classes' && view === 'maps'} base={exp === 'grid' ? figBase : `${figBase}_trajectories`} build={exp === 'grid' ? figGrid : figTraj} record={(o) => figRecord(exp, o)} onClose={() => setExp(null)} />}
       <div className="cmp-main">
         <div className="cmp-grid">
           {panels.map((pn, k) => (

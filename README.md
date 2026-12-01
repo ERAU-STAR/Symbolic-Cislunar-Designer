@@ -338,6 +338,11 @@ draws the figure again, without buttons or menus:
 - Width 88 mm (single column), 120 mm or 180 mm (double column) or custom; font size 5–10 pt (7 pt default);
   legend right, below or none; optional title (usually the caption belongs in the paper). The font is
   Liberation Sans (metric-compatible with Arial, SIL Open Font License, embedded in the PDF).
+- Map legends (screen 2, the screen-3 panels, map + trajectories): **Map colors** "as on screen" or "every class
+  its own color" (no "Other", whatever the screen's class count; class coloring only); **Legend lists** 5–30 or
+  all classes, always the largest ones by area; **ordered by** area, color (red, orange, yellow, green, blue,
+  purple, then grays) or name. Classes that are colored but not listed are counted in a note. Legends are filled
+  column by column.
 - Trajectory figures: Earth–Moon view, Moon view or a view fitted to the trajectory; region colors full, pale
   or none; region names on or off. Past (backward) parts are dashed.
 

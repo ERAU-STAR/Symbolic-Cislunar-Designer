@@ -1,12 +1,12 @@
 // Screen data -> figure data: a computed map as a figure panel, the legend as figure items, the map's results for
 // the settings file, and reference points (the picked point and points next to class boundaries) for checking.
-import { displayIndex, cacheKey, pack, stateAt, type MapState } from '../core/mapEngine';
+import { displayIndex, cacheKey, pack, stateAt, type MapState, type PointResult } from '../core/mapEngine';
 import { encodeStored, refTrajectory, REF_UNITS, APP_VERSION } from '../core/record';
 import { ENGINE_VERSION } from '../core/mapEngine';
 import { TSTAR_DAYS } from '../core/constants';
 import type { Dyn } from '../core/models';
 import type { Legend } from './palette';
-import { FORBIDDEN_RGB } from './palette';
+import { FORBIDDEN_RGB, OTHER } from './palette';
 import type { LegendItem, MapPanel } from './figure';
 
 export function panelOf(st: MapState, lg: Legend, extra: Partial<MapPanel> = {}, color?: (i: number, j: number) => number[] | null): MapPanel {
@@ -22,12 +22,47 @@ export function panelOf(st: MapState, lg: Legend, extra: Partial<MapPanel> = {},
   return { n, rgb, kind, key, u0: w.p1a, u1: w.p1b, v0: w.p2a, v1: w.p2b, ...extra };
 }
 
-export function legendItems(lg: Legend, withShare = false, total = 1): LegendItem[] {
-  return lg.entries.map((e) => {
-    const label = e.key === 'outgoing' ? 'velocity away from the target' : e.key === 'forbidden' ? 'forbidden at this C' : e.label;
-    const pct = withShare ? ` (${((100 * e.count) / Math.max(1, total)).toFixed(1)} %)` : '';
-    return { label: label + pct, rgb: e.key === 'forbidden' ? FORBIDDEN_RGB : e.rgb, hatch: e.key === 'outgoing' };
-  });
+/** grid-cell counts of the computed maps (for building a figure legend) */
+export function countsOf(sts: MapState[]) {
+  const counts = new Map<PointResult, number>();
+  for (const st of sts) for (let j = 0; j < st.n1; j++) for (let i = 0; i < st.n1; i++) {
+    const k = displayIndex(st, i, j); if (k < 0) continue;
+    const r = st.res.get(k); if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
+  }
+  return counts;
+}
+const hsl = ([r, g, b]: number[]) => {
+  const R = r / 255, G = g / 255, B = b / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === R ? ((G - B) / d + 6) % 6 : mx === G ? (B - R) / d + 2 : (R - G) / d + 4;
+  return [h * 60, s, l];
+};
+/** colors in hue order (red, orange, yellow, green, blue, purple), darker first within a hue; grays last */
+const byColor = (a: number[], b: number[]) => {
+  const A = hsl(a), B = hsl(b), ga = A[1] < 0.15, gb = B[1] < 0.15;
+  if (ga !== gb) return ga ? 1 : -1;
+  if (ga) return A[2] - B[2];
+  const ha = Math.floor(((A[0] + 15) % 360) / 20), hb = Math.floor(((B[0] + 15) % 360) / 20); // reds near 360 deg count as red
+  return ha !== hb ? ha - hb : A[2] - B[2];
+};
+/** the legend of a figure: up to `max` classes (0 = all) in the chosen order, then "Other", a note for classes that
+ *  are colored but not listed, and the outgoing / forbidden cells */
+export function legendItems(lg: Legend, o: { max?: number; order?: 'area' | 'color' | 'name' } = {}): LegendItem[] {
+  const special = new Set(['outgoing', 'forbidden', OTHER]);
+  const isClass = (k: string) => !special.has(k) && !k.startsWith('match') && !k.startsWith('partial:');
+  const cls = lg.entries.filter((e) => isClass(e.key)), rest = lg.entries.filter((e) => !isClass(e.key) && !special.has(e.key));
+  // the largest classes are listed; the order only arranges them
+  const order = o.order ?? 'area', byArea = [...cls].sort((a, b) => b.count - a.count);
+  const max = o.max ?? 0, top = max > 0 ? byArea.slice(0, max) : byArea, hidden = byArea.length - top.length;
+  const shown = order === 'color' ? [...top].sort((a, b) => byColor(a.rgb, b.rgb)) : order === 'name' ? [...top].sort((a, b) => a.label.localeCompare(b.label)) : top;
+  const item = (e: Legend['entries'][number]): LegendItem => ({ label: e.key === 'outgoing' ? 'velocity away from the target' : e.key === 'forbidden' ? 'forbidden at this C' : e.label, rgb: e.key === 'forbidden' ? FORBIDDEN_RGB : e.rgb, hatch: e.key === 'outgoing' });
+  const out = [...shown.map(item), ...rest.map(item)];
+  const other = lg.entries.find((e) => e.key === OTHER);
+  if (other) out.push(item(other));
+  if (hidden > 0) out.push({ label: `+ ${hidden} more class${hidden > 1 ? 'es' : ''} (colored, not listed)`, note: true });
+  for (const k of ['outgoing', 'forbidden']) { const e = lg.entries.find((x) => x.key === k); if (e) out.push(item(e)); }
+  return out;
 }
 
 export const resultsOf = (sts: MapState[]) => sts.map((s) => ({ key: cacheKey(s.p), data: encodeStored(pack(s)) }));

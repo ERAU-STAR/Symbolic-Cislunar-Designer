@@ -23,8 +23,11 @@ export interface FigStyle {
   view: 'earth-moon' | 'moon' | 'fit'; // trajectory figures
   regions: 'color' | 'pale' | 'none';
   labels: boolean; // region names (trajectory figures)
+  allClasses: boolean; // maps: every class its own color (no "Other"), whatever the screen's class count
+  legendMax: number; // maps: classes listed in the legend (0 = all); the others stay colored and are counted in a note
+  legendOrder: 'area' | 'color' | 'name'; // maps: order of the classes in the legend
 }
-export const STYLE0: FigStyle = { widthMm: 88, fontPt: 7, legend: 'below', title: '', lines: true, pick: false, marks: true, view: 'earth-moon', regions: 'pale', labels: true };
+export const STYLE0: FigStyle = { widthMm: 88, fontPt: 7, legend: 'below', title: '', lines: true, pick: false, marks: true, view: 'earth-moon', regions: 'pale', labels: true, allClasses: false, legendMax: 15, legendOrder: 'area' };
 
 // ------------------------------------------------------------------ fonts
 let fontBufs: Promise<{ regular: ArrayBuffer; bold: ArrayBuffer }> | null = null;
@@ -147,10 +150,10 @@ function axes(b: Svg, x: number, y: number, w: number, h: number, u0: number, u1
 }
 
 // ------------------------------------------------------------------ legend
-export interface LegendItem { label: string; rgb?: number[]; hatch?: boolean; line?: { color: string; dash?: string; width?: number }; dot?: string }
+export interface LegendItem { label: string; rgb?: number[]; hatch?: boolean; line?: { color: string; dash?: string; width?: number }; dot?: string; note?: boolean }
 function legendSize(items: LegendItem[], fs: number, maxW: number) {
   const sw = fs * 1.1, gap = fs * 0.5, rowH = fs * 1.55;
-  const ws = items.map((e) => sw + gap + runsWidth(runsOf(e.label), fs) + fs * 1.2);
+  const ws = items.map((e) => (e.note ? 0 : sw + gap) + runsWidth(runsOf(e.label), fs) + fs * 1.2);
   const colW = Math.min(maxW, Math.max(...ws, 0));
   const cols = Math.max(1, Math.floor((maxW + fs * 0.2) / colW));
   const rows = Math.ceil(items.length / cols);
@@ -159,7 +162,8 @@ function legendSize(items: LegendItem[], fs: number, maxW: number) {
 function drawLegend(b: Svg, items: LegendItem[], x: number, y: number, fs: number, maxW: number) {
   const L = legendSize(items, fs, maxW);
   items.forEach((e, q) => {
-    const c = q % L.cols, r = Math.floor(q / L.cols), X = x + c * L.colW, Y = y + r * L.rowH, cy = Y + L.rowH / 2;
+    const c = Math.floor(q / L.rows), r = q % L.rows, X = x + c * L.colW, Y = y + r * L.rowH, cy = Y + L.rowH / 2; // column by column
+    if (e.note) { b.text(runsOf(e.label), X, cy + fs * 0.35, fs, { fill: '#475569' }); return; }
     if (e.line) b.line(X, cy, X + L.sw * 1.4, cy, `stroke="${e.line.color}" stroke-width="${e.line.width ?? 0.8}"${e.line.dash ? ` stroke-dasharray="${e.line.dash}"` : ''}`);
     else if (e.dot) b.circle(X + L.sw * 0.7, cy, fs * 0.3, `fill="${e.dot}" stroke="#000" stroke-width="0.3"`);
     else {
@@ -170,7 +174,15 @@ function drawLegend(b: Svg, items: LegendItem[], x: number, y: number, fs: numbe
         b.raw(`<g ${cl}><path d="${d}" stroke="rgb(91,80,140)" stroke-width="0.35" fill="none"/></g>`);
       }
     }
-    b.text(runsOf(e.label), X + (e.line ? L.sw * 1.4 : L.sw) + L.gap, cy + fs * 0.35, fs);
+    // a label wider than its column loses symbols from the end ("…")
+    let rs = runsOf(e.label);
+    const room = L.colW - (e.line ? L.sw * 1.4 : L.sw) - L.gap - fs * 0.4;
+    if (runsWidth(rs, fs) > room) {
+      const ell = textWidth(' …', fs);
+      while (rs.length > 1 && runsWidth(rs, fs) + ell > room) rs = rs.slice(0, -1);
+      rs = [...rs.filter((r, k) => !(k === rs.length - 1 && !r.sub && r.t.trim() === '')), { t: ' …' }];
+    }
+    b.text(rs, X + (e.line ? L.sw * 1.4 : L.sw) + L.gap, cy + fs * 0.35, fs);
   });
   return L;
 }
@@ -275,7 +287,7 @@ export function mapFigure(panels: MapPanel[], legend: LegendItem[], st: FigStyle
   panels.forEach((p, k) => {
     const c = k % cols, r = Math.floor(k / cols);
     const x = left + c * (side + gap), y = top + r * (side + gap + titleH);
-    if (p.title) b.text(runsOf(p.title), x, y - fs * 0.5, fs, { bold: true });
+    if (p.title) { const rs = runsOf(p.title), tw = runsWidth(rs, fs, true); b.text(rs, x, y - fs * 0.5, tw > side ? Math.max(fs * 0.6, (fs * side) / tw) : fs, { bold: true }); }
     const last = r === rows - 1 || k + cols >= panels.length;
     drawPanel(b, p, x, y, side, fs, st, { xTicks: last, yTicks: c === 0 }, panels.length > 1 ? 1400 : 2400);
   });
