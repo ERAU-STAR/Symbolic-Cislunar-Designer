@@ -260,6 +260,7 @@ main { flex: 1; min-height: 0; }
 .cmp-legend .lg { flex: 0 1 auto; }
 .sw.inl { display: inline-block; vertical-align: middle; margin-right: 5px; }
 .cmp-bars { max-height: 150px; }
+.ceff-box { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
 .cmp-table { overflow-x: auto; }
 .cmp-table table, .cmp-probe table { border-collapse: collapse; font-size: 12px; }
 .cmp-table th, .cmp-table td, .cmp-probe td { padding: 2px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }

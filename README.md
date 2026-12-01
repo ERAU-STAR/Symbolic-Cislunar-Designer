@@ -75,9 +75,9 @@ Everything is in the Earth–Moon rotating frame (CR3BP units: 1 = Earth–Moon 
 | family | symbols | where |
 |---|---|---|
 | Lunar | M_L, M_T1, M_T2, M_B1, M_B2, M_R | inside the lunar ellipse (semi-axes 0.3275 × 0.4945 around the Moon) |
-| Lunar | M_C | the Moon itself (impact) |
+| Lunar | M_C | the cylinder of the lunar radius around the Moon (z-axis) |
 | Earth | E_T, E_B, E_R | inside the circle through L3, L4 and L5, outside the lunar ellipse |
-| Earth | E_C | the Earth itself (impact) |
+| Earth | E_C | the cylinder of the Earth radius around the Earth (z-axis) |
 | Exterior | X_L, X_T, X_B | outside that circle |
 
 The sub-regions are split as follows:
@@ -126,8 +126,10 @@ Here you choose the energy and the word.
   - the symbolic graph of the current regime, where nodes are symbols and arrows are allowed transitions.
 - **Building a word**: tap regions or nodes to build the word. Only transitions allowed at the current C can be
   added. You can remove the last symbol (Undo) or start over (Clear).
-- **Impacts end a word**: E_C and M_C are the Earth and the Moon themselves. A word cannot start there, and
-  nothing can be added after them.
+- **E_C and M_C**: cylinders of the Earth and Moon radii (along z). In the plane, entering one is an impact; the
+  trajectory ends there and the symbol is starred (E_C*, M_C*). An out-of-plane trajectory can pass through a
+  cylinder over a pole without hitting the body and go on, so E_C and M_C are ordinary symbols of a word and
+  can be followed by others. The star tells the two cases apart.
 - **The section**: the transition into one symbol of the word is the section where the design starts. By
   default it is the first transition. Tap a later symbol in the word bar to move this point, called "now".
   Symbols after "now" are matched forward in time, and symbols before it are matched by backward propagation.
@@ -227,6 +229,22 @@ Jacobi constant C, the out-of-plane angle ψ₃ or the height z.
 - **Numbers** (forbidden and striped cells are left out):
   - a bar chart of the share of the accessible section that keeps the reference class;
   - a table of the area of the reference panel's main classes in every panel.
+- **Effective C** (any axis except C): every panel is also matched against a *ladder* of maps of one model at
+  other Jacobi constants, C + ΔC (default ΔC −0.02 … +0.02). The ladder model is either the **CR3BP** or the
+  **reference panel** (its model, epoch and phases), so the comparison works both ways: a QHR4BP phase scan
+  read on a CR3BP energy ladder, or the CR3BP panel read on a QHR4BP ladder.
+  - Agreement of a panel with a ladder map: the share of the cells where at least one of the two maps has a
+    trajectory into the target whose class is the same in both (a cell accessible in one map and forbidden in
+    the other disagrees). Classes follow the "Color by" setting (your word, class words, depth).
+  - **C_eff** of a panel is the ladder C with the highest agreement, refined by a parabola through the best
+    three; ΔC_eff > 0 reads as a lower energy. A flag marks a best match at the end of the ladder.
+  - Shown: C_eff under every panel title; ΔC_eff along the panels (e.g. C_eff(θ₁)); the agreement curves against
+    ΔC; a table with C_eff, the best agreement, the agreement at ΔC = 0 and the gain (how much a change of
+    energy explains). **vs C_eff** colors every panel against its own best ladder map: what is left after the
+    energy change.
+  - The ladder maps are computed after the panels and kept in the cache; the CSV, the figure settings file and
+    the saved design carry the ladder and the curves. Agreement is dominated by the largest class, so narrow the
+    window on screen 2 to the families you want to compare.
 - **Colors**: the same "Color by" setting as screen 2 (your word, class, class by ending).
 - **Phases**: each panel shows its model's phase angles at its epoch (f₀, θ₁, θ₂, θ₃), so an epoch comparison
   shows how the geometry moves.

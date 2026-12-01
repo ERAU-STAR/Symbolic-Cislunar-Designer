@@ -60,17 +60,17 @@ export function App() {
   const [fitBurns, setFitBurns] = useState(true);
   const [missionBusy, setMissionBusy] = useState('');
   const [missionSrc, setMissionSrc] = useState<MissionSource | null>(null);
-  const [nonce, setNonce] = useState(0);
+  const [nonce, setNonce] = useState(0); // remounts the screens after opening a design
   const [wordExport, setWordExport] = useState(false);
   // several numbered points on the map; they belong to one section context (C, word, now marker, piece, joined)
-  const [ptsState, setPtsState] = useState<{ key: string; list: MapPoint[] }>({ key: '', list: [] }); // remounts the screens after opening a design
+  const [ptsState, setPtsState] = useState<{ key: string; list: MapPoint[] }>({ key: '', list: [] });
 
   const graph = useMemo(() => graphAt(regimeIndex(C)), [C]);
   const allowed = useMemo(() => {
-    // a word cannot start inside the Earth or the Moon, and nothing follows an impact (E_C / M_C)
-    if (!word.length) return new Set([...graph.active].filter((i) => i !== ID.EC && i !== ID.MC));
+    // E_C / M_C are cylinders of the body radius: in the plane entering them is an impact (E_C* / M_C*), but an
+    // out-of-plane trajectory can pass over a pole and go on, so they are ordinary symbols of a word
+    if (!word.length) return new Set([...graph.active]);
     const last = word[word.length - 1];
-    if (last === ID.EC || last === ID.MC) return new Set<number>();
     return new Set([...(graph.adj.get(last) ?? [])].filter((i) => graph.active.has(i)));
   }, [graph, word]);
   // edges of the word that are not admissible at the current C (after moving the slider)
@@ -224,7 +224,7 @@ export function App() {
             : `The ${NAMES[src]} → ${NAMES[tgt]} boundary is not accessible at this C. Lower C or move the "now" marker.`
         : !model.valid
           ? 'This perturbation combination has no model. Open the Model menu to change it.'
-          : `Ready: the section is ${NAMES[src]} → ${NAMES[tgt]} (green line)${p > 1 ? '; symbols before "now" are matched backward in time' : ''}. Tap a later symbol to move "now".${word[word.length - 1] === ID.EC || word[word.length - 1] === ID.MC ? ' The word ends with an impact, so nothing can follow it.' : ''}`;
+          : `Ready: the section is ${NAMES[src]} → ${NAMES[tgt]} (green line)${p > 1 ? '; symbols before "now" are matched backward in time' : ''}. Tap a later symbol to move "now".${word.some((i) => i === ID.EC || i === ID.MC) ? ' E_C / M_C are the body cylinders: in the plane they mean an impact (E_C* / M_C*); out of the plane a trajectory can pass over a pole and continue.' : ''}`;
 
   // ---------------------------------------------------------------- save / open the whole design
   const fileIn = useRef<HTMLInputElement>(null);
