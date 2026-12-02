@@ -1,10 +1,12 @@
 // Colors for map classes (terminal-family hues, shaded by rank) and match mode.
 import { classWord, matchLength, wordNames } from '../core/words';
 import type { PointResult } from '../core/mapEngine';
+import { COLORS, NAMES } from '../core/symbols';
 
 export type Mode = 'match' | 'classes';
-/** class coloring: distinct categorical colors, hue by early branch (first symbols), or family by the last symbol */
-export type Scheme = 'distinct' | 'branch' | 'ending';
+/** class coloring: distinct categorical colors, hue by early branch (first symbols), family by the last symbol, or
+ *  the region color of the next symbol (Earth red, Moon blue, exterior yellow) tinted by the one after it */
+export type Scheme = 'distinct' | 'branch' | 'ending' | 'next';
 type RGB = [number, number, number];
 export const FORBIDDEN_RGB: [number, number, number] = [255, 255, 255];
 export const OUTGOING_RGB: [number, number, number] = [233, 229, 245];
@@ -70,7 +72,8 @@ function extra(n: number): RGB {
 const nth = (n: number): RGB => (n < DISTINCT.length ? DISTINCT[n] : extra(n));
 
 // session registries: a class keeps its color across maps, models and epochs
-const REG: Record<Scheme, Map<string, RGB>> = { distinct: new Map(), branch: new Map(), ending: new Map() };
+const REG: Record<Scheme, Map<string, RGB>> = { distinct: new Map(), branch: new Map(), ending: new Map(), next: new Map() };
+const NX_N = new Map<string, number>();
 const FAM_N = new Map<string, number>();
 const BR_HUE = new Map<string, RGB>();
 const BR_N = new Map<string, number>();
@@ -82,15 +85,37 @@ export function branchOf(w: string, depth = BRANCH_DEPTH) {
 }
 /** the session's class colors, saved with a design so a reopened figure has the same colors */
 export function colorRegistry() {
-  return { distinct: [...REG.distinct], branch: [...REG.branch], ending: [...REG.ending], famN: [...FAM_N], brHue: [...BR_HUE], brN: [...BR_N] };
+  return { distinct: [...REG.distinct], branch: [...REG.branch], ending: [...REG.ending], next: [...REG.next], famN: [...FAM_N], brHue: [...BR_HUE], brN: [...BR_N], nxN: [...NX_N] };
 }
 type Reg = ReturnType<typeof colorRegistry>;
 export function setColorRegistry(r: Partial<Reg> | null | undefined) {
   if (!r) return;
-  for (const s of ['distinct', 'branch', 'ending'] as const) if (Array.isArray(r[s])) { REG[s].clear(); for (const [k, v] of r[s]!) REG[s].set(k, v); }
+  for (const s of ['distinct', 'branch', 'ending', 'next'] as const) if (Array.isArray(r[s])) { REG[s].clear(); for (const [k, v] of r[s]!) REG[s].set(k, v); }
   if (Array.isArray(r.famN)) { FAM_N.clear(); for (const [k, v] of r.famN) FAM_N.set(k, v); }
   if (Array.isArray(r.brHue)) { BR_HUE.clear(); for (const [k, v] of r.brHue) BR_HUE.set(k, v); }
   if (Array.isArray(r.brN)) { BR_N.clear(); for (const [k, v] of r.brN) BR_N.set(k, v); }
+  if (Array.isArray(r.nxN)) { NX_N.clear(); for (const [k, v] of r.nxN) NX_N.set(k, v); }
+}
+const ID_OF = new Map(Object.entries(NAMES).map(([k, v]) => [v, +k]));
+const regionRgb = (name: string): RGB => { const id = ID_OF.get(name.replace('*', '')); return id ? (COLORS[id].map((v) => Math.round(v * 255)) as RGB) : [150, 90, 180]; };
+const mix = (a: RGB, b: RGB, t: number): RGB => a.map((v, q) => v + (b[q] - v) * t) as RGB;
+// lightness steps for the classes that share the same key (darker first for pale colors)
+const NX_SHADES = [0, 0.35, -0.35, 0.6, -0.55, 0.2, -0.2, 0.75, 0.45, -0.65, 0.3];
+const REALM_RGB: Record<string, RGB> = { E: [217, 51, 51], M: [51, 128, 235], X: [224, 184, 13] };
+/** "next symbol" colors: the region color of the first symbol after the start (the burn or the section), mixed a
+ *  quarter of the way toward the symbol after it, and toward the realm the word goes to later (Earth red, Moon
+ *  blue, exterior yellow) when it leaves the realm of the next symbol; classes that share all three get lighter /
+ *  darker shades. An impact is darker (E_C dark red, M_C gray). */
+function nextColor(w: string): { base: RGB; key: string } {
+  const t = w.split(' ').filter((x) => /^[EMX]_\w+\*?$/.test(x));
+  if (t.length < 2) return { base: mix(regionRgb(t[0] ?? ''), [150, 150, 150], 0.5), key: `${t[0] ?? '?'}|stay` };
+  const a = t[1], b = t[2];
+  let base = regionRgb(a);
+  if (b) base = mix(base, regionRgb(b), 0.25);
+  const later = t.slice(2).find((x) => x[0] !== a[0]);
+  if (later) base = mix(base, REALM_RGB[later[0]], 0.4);
+  if (t.some((x) => x.endsWith('*'))) base = base.map((v) => v * 0.8) as RGB;
+  return { base, key: `${a}|${b ?? ''}|${later?.[0] ?? ''}` };
 }
 function stableColor(w: string, scheme: Scheme, branchDepth = BRANCH_DEPTH): RGB {
   const reg = REG[scheme];
@@ -103,6 +128,14 @@ function stableColor(w: string, scheme: Scheme, branchDepth = BRANCH_DEPTH): RGB
     if (!base) { base = BRANCH_HUES[BR_HUE.size % BRANCH_HUES.length]; if (BR_HUE.size >= BRANCH_HUES.length) base = extra(BR_HUE.size); BR_HUE.set(b, base); }
     const n = BR_N.get(b) ?? 0; BR_N.set(b, n + 1);
     c = shade(base, SHADES[n % SHADES.length]);
+  } else if (scheme === 'next') {
+    const { base, key } = nextColor(w);
+    const n = NX_N.get(key) ?? 0; NX_N.set(key, n + 1);
+    const lum = (0.2126 * base[0] + 0.7152 * base[1] + 0.0722 * base[2]) / 255;
+    let sh = NX_SHADES[n % NX_SHADES.length];
+    if (lum > 0.78 && sh < 0) sh = -sh * 0.9; // pale colors (light yellow, light pink) only get darker, never near white
+    if (lum < 0.25 && sh > 0) sh = -sh; // dark colors only get lighter
+    c = shade(base, sh).map((v) => Math.round(v)) as RGB;
   } else {
     const base = family(w), key = base.join();
     const n = FAM_N.get(key) ?? 0;

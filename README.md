@@ -318,6 +318,12 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
   - Colors: the word after the burn, for a burn that changes the future, or the word before it, read backward,
     for one that changes the past. For a burn after the section that changes the future, the map can also show
     how much of your word the whole trajectory realizes.
+  - **colors by next symbol** (default): a class takes the region color of the first symbol after the burn
+    (Earth red, Moon blue, exterior yellow, in the shade of that region), mixed a quarter of the way toward the
+    symbol after it and toward the realm the word reaches later when it leaves that realm (e.g. an Earth-side
+    word that later visits the Moon turns violet). Classes that share all three are lighter or darker shades;
+    impacts are darker. Colors stay with a class for the session, so maps at different times and burns can be
+    compared. **distinct** gives one categorical color per class.
   - Click or drag on the map to set the burn.
 - **Real missions**: maneuvers loaded from a mission are applied outwards from the section. Burns after the
   crossing change the future and burns before it change the past.

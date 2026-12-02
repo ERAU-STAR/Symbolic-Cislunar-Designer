@@ -11,11 +11,11 @@ import { wordNames } from '../core/words';
 import { isLunar } from '../core/symbols';
 import { prepareDvMapSeq, sideOf, ALPHA_HINT, BETA_HINT, type Burn, type BurnSide, type DvFrame } from '../core/maneuver';
 import type { Dyn, ModelParams } from '../core/models';
-import { buildLegend, OTHER, type Mode } from './palette';
+import { buildLegend, OTHER, type Mode, type Scheme } from './palette';
 import { Sym } from './widgets';
 
 type Axes = 'amag' | 'ab';
-const keep = { axes: 'amag' as Axes, magMax: 30, alpha: [-180, 180] as [number, number], beta: [-60, 60] as [number, number], fixedBeta: 0, fixedMag: 10, levels: 2, mode: 'classes' as Mode, maxSym: 8 };
+const keep = { axes: 'amag' as Axes, magMax: 30, alpha: [-180, 180] as [number, number], beta: [-60, 60] as [number, number], fixedBeta: 0, fixedMag: 10, levels: 2, mode: 'classes' as Mode, maxSym: 8, scheme: 'next' as Scheme };
 
 interface Props {
   dyn: Dyn; params: ModelParams; modelKey: string; s0: number[]; C: number; horizonDays: number;
@@ -43,6 +43,7 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
   const matchOk = !backward && tDays > 0;
   const mode: Mode = matchOk ? modeS : 'classes';
   const [maxSym, setMaxSym] = useState(keep.maxSym);
+  const [scheme, setScheme] = useState<Scheme>(keep.scheme);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [state, setState] = useState<MapState | null>(null);
   const [msg, setMsg] = useState('');
@@ -53,7 +54,7 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
     const nice = (v: number) => { const e = 10 ** Math.floor(Math.log10(v)); return Math.ceil(v / e) * e; };
     setAxes('amag'); setMagMax(Math.max(30, nice(focus.mag * 1.5))); setFixedBeta(+focus.beta.toFixed(2)); setAlphaW([-180, 180]);
   }, [focus?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { Object.assign(keep, { axes, magMax, alpha: alphaW, beta: betaW, fixedBeta, fixedMag, levels, mode: modeS, maxSym }); }, [axes, magMax, alphaW, betaW, fixedBeta, fixedMag, levels, modeS, maxSym]);
+  useEffect(() => { Object.assign(keep, { axes, magMax, alpha: alphaW, beta: betaW, fixedBeta, fixedMag, levels, mode: modeS, maxSym, scheme }); }, [axes, magMax, alphaW, betaW, fixedBeta, fixedMag, levels, modeS, maxSym, scheme]);
 
   // the map depends on the time, the frame and the other burns, not on the dv of the burn being designed
   const tq = +tDays.toFixed(3);
@@ -105,8 +106,8 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
       const k = displayIndex(state, i, j); if (k < 0) continue;
       const r = state.res.get(k); if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
     }
-    return buildLegend([...counts.keys()], counts, mode, coarse, user, [], { maxClasses: 15, depth: 0, highlight, scheme: 'distinct', wordOf });
-  }, [state, tick, mode, coarse, highlight, wordOf]); // eslint-disable-line react-hooks/exhaustive-deps
+    return buildLegend([...counts.keys()], counts, mode, coarse, user, [], { maxClasses: 15, depth: 0, highlight, scheme, wordOf });
+  }, [state, tick, mode, coarse, highlight, wordOf, scheme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- drawing
   const cv = useRef<HTMLCanvasElement>(null);
@@ -231,6 +232,14 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
           </label>
           <button className="link small" onClick={() => { setAlphaW([-180, 180]); setMagMax(30); setBetaW([-60, 60]); }}>reset range</button>
         </div>
+        {mode === 'classes' && (
+          <div className="row small"><span>colors</span>
+            <div className="seg">
+              <button className={scheme === 'next' ? 'on' : ''} onClick={() => setScheme('next')} title="the region color of the next symbol (Earth red, Moon blue, exterior yellow), tinted toward the symbol after it; shades for the classes that share both">by next symbol</button>
+              <button className={scheme === 'distinct' ? 'on' : ''} onClick={() => setScheme('distinct')} title="one distinct color per class">distinct</button>
+            </div>
+          </div>
+        )}
         <div className="dim small">α: {ALPHA_HINT[frame]}. β: {BETA_HINT[frame]}. {prior.length ? 'The burns made before this one are applied, later ones ignored. ' : ''}{backward ? 'The trajectory after this burn is kept.' : `The trajectory before this burn is kept.${preLen > 1 ? ` The first ${preLen - 1} symbols from the section are fixed.` : ''}`}</div>
         <div className="legend">
           {legend?.entries.map((e) => {
