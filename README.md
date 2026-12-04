@@ -91,7 +91,11 @@ M_L and M_R only exist once the L1 or L2 neck is open (C below C_L1 or C_L2). Ab
 to the Earth or exterior regions.
 
 As C decreases, more transitions open. The thresholds between the graph regimes G(1) … G(9) are C_L1, C_L2,
-3.13711, 3.029583, 3.012508, C_L3, 3.00485 and 2.992784. Below that the plane is fully connected. The app allows
+3.1330708, 3.0309277, 3.0125077, C_L3, 3.0051828 and 2.9928182. Each is the C at which two regions of the
+trajectory classifier first touch, so trajectory words never use an edge the graph does not have. A detached pocket
+of a lunar quadrant belongs to the lunar region it touches (M_T2 pocket -> M_R for 3.1330708 < C <= 3.1590742,
+M_T1 pocket -> M_T2 for 3.0309277 < C <= 3.040518; B rows by symmetry); the trajectory classifier and the map
+use the same rule. Below that the plane is fully connected. The app allows
 C down to 0.
 
 **Coarse alphabet.** The paper's section maps merge M_T1 and M_B1 into M_1, and M_T2 and M_B2 into M_2. Maps

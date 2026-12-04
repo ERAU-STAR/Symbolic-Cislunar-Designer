@@ -1,31 +1,11 @@
 import { ALL_IDS, COLORS, NODE_POS, NAMES, css, textOn, type GraphState } from '../core/symbols';
 
-/** transition probabilities drawn on the arrows: from -> (to -> P). mode 'edge': only the arrows leaving the last
- *  node of the word (conditioned on the word's last edge); 'vertex': every arrow, flux-weighted over entry edges */
-export interface ArrowProbs { mode: 'vertex' | 'edge'; P: Map<number, Map<number, number>>; terminal?: string }
-
 interface Props {
   graph: GraphState;
   word: number[];
   allowed: Set<number> | null;
   onPick: (id: number) => void;
-  probs?: ArrowProbs | null;
 }
-
-type Pt = { x: number; y: number };
-interface Geom { d: string; at: (t: number) => Pt }
-const lin = (A: Pt, B: Pt): Geom => ({ d: `M${A.x},${A.y} L${B.x},${B.y}`, at: (t) => ({ x: A.x + t * (B.x - A.x), y: A.y + t * (B.y - A.y) }) });
-const quad = (A: Pt, Q: Pt, B: Pt): Geom => ({
-  d: `M${A.x},${A.y} Q${Q.x},${Q.y} ${B.x},${B.y}`,
-  at: (t) => ({ x: (1 - t) ** 2 * A.x + 2 * (1 - t) * t * Q.x + t * t * B.x, y: (1 - t) ** 2 * A.y + 2 * (1 - t) * t * Q.y + t * t * B.y }),
-});
-const cub = (A: Pt, c1: Pt, c2: Pt, B: Pt): Geom => ({
-  d: `M${A.x},${A.y} C ${c1.x},${c1.y} ${c2.x},${c2.y} ${B.x},${B.y}`,
-  at: (t) => {
-    const u = 1 - t;
-    return { x: u ** 3 * A.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t ** 3 * B.x, y: u ** 3 * A.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t ** 3 * B.y };
-  },
-});
 
 export const R = 0.3;
 export const P = (id: number) => ({ x: NODE_POS[id][0], y: -NODE_POS[id][1] }); // svg y down
@@ -36,19 +16,13 @@ function trim(A: { x: number; y: number }, Q: { x: number; y: number }, r = R + 
   return { x: A.x + (r * (Q.x - A.x)) / d, y: A.y + (r * (Q.y - A.y)) / d };
 }
 
-/** svg path of a graph edge (also used by the figure export) */
 export function edgePath(a: number, b: number, active: Set<number>): string {
-  return edgeGeom(a, b, active).d;
-}
-
-/** edge path with a point evaluator (for the probability labels) */
-function edgeGeom(a: number, b: number, active: Set<number>): Geom {
   const A0 = P(a), B0 = P(b);
   const key = [NAMES[a], NAMES[b]].sort().join('-');
   if (key === 'X_B-X_T') {
     const c1 = { x: 5.6, y: A0.y - 0.4 }, c2 = { x: 5.6, y: B0.y + 0.4 };
     const A = trim(A0, c1), B = trim(B0, c2);
-    return cub(A, c1, c2, B);
+    return `M${A.x},${A.y} C ${c1.x},${c1.y} ${c2.x},${c2.y} ${B.x},${B.y}`;
   }
   // hand-routed edges that would otherwise run over a neighboring node
   const ctrl: Record<string, [number, number]> = {
@@ -58,7 +32,7 @@ function edgeGeom(a: number, b: number, active: Set<number>): Geom {
   const c = ctrl[key];
   if (c) {
     const Q = { x: c[0], y: -c[1] }, a2 = trim(A0, Q), b2 = trim(B0, Q);
-    return quad(a2, Q, b2);
+    return `M${a2.x},${a2.y} Q${Q.x},${Q.y} ${b2.x},${b2.y}`;
   }
   const A = A0, B = B0;
   // bend edges that would pass through another node, away from the graph center
@@ -70,13 +44,13 @@ function edgeGeom(a: number, b: number, active: Set<number>): Geom {
     const t = Math.max(0, Math.min(1, ((p.x - A.x) * dx + (p.y - A.y) * dy) / L2));
     if (Math.hypot(A.x + t * dx - p.x, A.y + t * dy - p.y) < 0.42) near = true;
   }
-  if (!near) { const a2 = trim(A, B), b2 = trim(B, A); return lin(a2, b2); }
+  if (!near) { const a2 = trim(A, B), b2 = trim(B, A); return `M${a2.x},${a2.y} L${b2.x},${b2.y}`; }
   const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy);
   let nx = -dy / L, ny = dx / L;
   if ((mx - 0.7) * nx + my * ny < 0) { nx = -nx; ny = -ny; }
   const k = 0.75;
   const Q = { x: mx + k * nx, y: my + k * ny }, a2 = trim(A, Q), b2 = trim(B, Q);
-  return quad(a2, Q, b2);
+  return `M${a2.x},${a2.y} Q${Q.x},${Q.y} ${b2.x},${b2.y}`;
 }
 
 function Label({ id, x, y }: { id: number; x: number; y: number }) {
@@ -93,7 +67,7 @@ function Label({ id, x, y }: { id: number; x: number; y: number }) {
 export const LPTS: [string, number, number][] = [['L1', 1.6, 0], ['L2', 3.43, 0], ['L3', -1.98, 0], ['L4', -0.42, 1.0], ['L5', -0.42, -1.0]];
 export const GRAPH_BOX: [number, number, number, number] = [-3.1, -2.75, 9.1, 5.5];
 
-export function GraphView({ graph, word, allowed, onPick, probs }: Props) {
+export function GraphView({ graph, word, allowed, onPick }: Props) {
   const onWord = new Set<string>();
   for (let q = 1; q < word.length; q++) onWord.add([word[q - 1], word[q]].sort().join('-'));
   return (
@@ -102,22 +76,15 @@ export function GraphView({ graph, word, allowed, onPick, probs }: Props) {
         <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="0.13" markerHeight="0.13" orient="auto-start-reverse">
           <path d="M0,0 L10,5 L0,10 z" fill="#555" />
         </marker>
-        <marker id="arr1" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="0.12" markerHeight="0.12" orient="auto">
-          <path d="M0,0 L10,5 L0,10 z" fill="#475569" />
-        </marker>
-        <marker id="arr1s" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="0.16" markerHeight="0.16" orient="auto">
-          <path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8" />
-        </marker>
       </defs>
       {graph.edges.map((e) => {
         const hot = onWord.has([e.a, e.b].sort().join('-'));
         return (
           <path key={`${e.a}-${e.b}`} d={edgePath(e.a, e.b, graph.active)} fill="none"
-            stroke={hot ? '#0f172a' : probs ? '#e2e8f0' : '#666'} strokeWidth={hot ? 0.07 : 0.025}
-            markerStart={probs ? undefined : 'url(#arr)'} markerEnd={probs ? undefined : 'url(#arr)'} className="edge" />
+            stroke={hot ? '#0f172a' : '#666'} strokeWidth={hot ? 0.07 : 0.025}
+            markerStart="url(#arr)" markerEnd="url(#arr)" className="edge" />
         );
       })}
-      {probs?.terminal && <text x={1.45} y={2.6} fontSize={0.14} fill="#1d4ed8" textAnchor="middle">{probs.terminal}</text>}
       {/* libration points on their true lines: L1/L2/L3 on the Earth-Moon axis, L4/L5 between E_T/E_B and E_R */}
       {LPTS.map(([n, x, y]) => (
         <g key={n}>
@@ -149,39 +116,6 @@ export function GraphView({ graph, word, allowed, onPick, probs }: Props) {
             })()}
           </g>
         );
-      })}
-      {probs && graph.edges.map((e) => {
-        // with probabilities on, each two-way edge is drawn as two one-way arcs, offset to the right of their travel
-        // direction, each with one arrowhead and its own label: P(f -> t) sits on the arc that points at t
-        const g = edgeGeom(e.a, e.b, graph.active);
-        return ([[e.a, e.b, 1], [e.b, e.a, -1]] as [number, number, number][]).map(([f, t, dir]) => {
-          const p = probs.P.get(f)?.get(t);
-          const strong = probs.mode === 'edge';
-          if (p === undefined || (strong && p < 0.005)) return null;
-          const N = 28, off = 0.07, pts: Pt[] = [];
-          for (let q = 0; q <= N; q++) {
-            const u = dir > 0 ? q / N : 1 - q / N; // run from f to t
-            const c = g.at(u), c1 = g.at(Math.min(1, u + 0.005)), c0 = g.at(Math.max(0, u - 0.005));
-            const tx = (c1.x - c0.x) * dir, ty = (c1.y - c0.y) * dir, tl = Math.hypot(tx, ty) || 1;
-            pts.push({ x: c.x - (ty / tl) * off, y: c.y + (tx / tl) * off }); // right of travel (svg y down)
-          }
-          const d = 'M' + pts.map((q) => `${q.x.toFixed(4)},${q.y.toFixed(4)}`).join(' L');
-          const mid = pts[Math.round(N * 0.55)], m1 = pts[Math.round(N * 0.55) + 1], m0 = pts[Math.round(N * 0.55) - 1];
-          const tx = m1.x - m0.x, ty = m1.y - m0.y, tl = Math.hypot(tx, ty) || 1;
-          const lp = { x: mid.x - (ty / tl) * 0.11, y: mid.y + (tx / tl) * 0.11 };
-          const lab = p < 0.005 ? '<1%' : p >= 0.995 ? '100%' : `${(100 * p).toFixed(p < 0.1 ? 1 : 0)}%`;
-          const col = strong ? '#1d4ed8' : p < 0.05 ? '#94a3b8' : '#334155';
-          return (
-            <g key={`p${f}-${t}`} pointerEvents="none" className="edge-prob">
-              <path d={d} fill="none" stroke={col} strokeWidth={strong ? 0.035 : 0.018 + 0.03 * p} markerEnd={strong ? 'url(#arr1s)' : 'url(#arr1)'} />
-              <text x={lp.x} y={lp.y + 0.04} fontSize={strong ? 0.15 : 0.115} textAnchor="middle" fontWeight={strong ? 700 : 500}
-                fill={col} stroke="#fff" strokeWidth={0.05} paintOrder="stroke">
-                {lab}
-                <title>{`P(next = ${NAMES[t]} | ${strong ? 'word so far' : `in ${NAMES[f]}`}) = ${(100 * p).toFixed(1)}%`}</title>
-              </text>
-            </g>
-          );
-        });
       })}
       <text x={-0.75} y={0.47} fontSize={0.15} fill="#c81e1e" textAnchor="middle">Earth</text>
       <text x={2.5} y={0.47} fontSize={0.15} fill="#c81e1e" textAnchor="middle">Moon</text>

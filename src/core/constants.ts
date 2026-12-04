@@ -46,9 +46,34 @@ export const R_G = Math.abs(X_L3 - X_G);
 export const WEDGE_SLOPE = L4[1] / (L4[0] - X_EARTH); // Earth->L4 ray (E_R wedge)
 export const EXTERIOR_SPLIT_X = 0; // X_L | X_T/X_B split
 
-// Graph regimes (Table 1; graph_region_zvc_connection_analysis_v13). Equality
-// belongs to the newly activated lower-C regime.
-export const REGIME_THRESHOLDS = [C_L1, C_L2, 3.13711, 3.029583, 3.012508, C_L3, 3.00485, 2.992784];
+// Detached lunar pockets (AAS 27-530 rule: a detached fragment of a lunar
+// quadrant belongs to the lunar region it touches). Inside the ellipse the
+// region {2U* >= C} of M_T2 splits into the main part and a pocket next to the
+// X_T arc while C is above the minimum of 2U* along the M_T2|M_R divider
+// x = X_L2; the pocket touches only M_R and X_T, so it is labelled M_R. Same for
+// M_T1 along the M_T1|M_T2 divider x = X_MOON; that pocket is labelled M_T2.
+// The cut y = yCut separates pocket and main for every C above cAttach
+// (max of 2U* along the cut equals cAttach, at the divider). B rows by symmetry.
+function dividerMin(x: number): { cAttach: number; yCut: number } {
+  const yTop = B_STAR * Math.sqrt(Math.max(0, 1 - ((x - X_MOON) / A_STAR) ** 2));
+  let cAttach = Infinity, yCut = 0;
+  for (let y = 0.05; y <= yTop; y += 1e-5) { const v = twoU(x, y); if (v < cAttach) { cAttach = v; yCut = y; } }
+  return { cAttach, yCut };
+}
+export const POCKET_2 = dividerMin(X_L2); // cAttach 3.1330708, yCut 0.25645
+export const POCKET_1 = dividerMin(X_MOON); // cAttach 3.0309277, yCut 0.39156
+
+// Graph regimes (Table 1). Each threshold is the C at which two regions of the
+// trajectory classifier (classify in partition.ts, with the pocket rule above)
+// first touch through the accessible set, so the graph and the trajectory words
+// always agree:
+//   X_T|M_T2 3.1330708 (pocket joins M_T2)   X_T|M_T1 3.0309277 (pocket joins M_T1)
+//   E_R|M_T1 3.0125077 (ellipse, 117.45 deg) E_R|X_T 3.0051828 (G circle, 27.75 deg)
+//   E_T|X_T  2.9928182 (G circle, 89.57 deg)  (B rows by symmetry)
+// Earlier values (graph_region_zvc_connection_analysis_v13: 3.13711, 3.029583,
+// 3.012508, 3.00485, 2.992784) are the same events located on a coarse raster.
+// Equality belongs to the newly activated lower-C regime.
+export const REGIME_THRESHOLDS = [C_L1, C_L2, POCKET_2.cAttach, POCKET_1.cAttach, 3.0125077, C_L3, 3.0051828, 2.9928182];
 export function regimeIndex(C: number): number {
   let k = 1;
   for (const t of REGIME_THRESHOLDS) {

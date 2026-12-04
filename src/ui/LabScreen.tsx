@@ -5,7 +5,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   edgeSampler, edgeStats, mergeStats, CHUNK, parryAt, edgesAt, rowsOf, summaryRow, toCSV, addRun, nextRunId, newRunId, runSeed,
-  emptyLibrary, parseLibrary, mergeLibraries, libraryDelta, serializeLibrary, libraryStats, libCs, type EdgeStats, type Mode, type ProbLibrary,
+  emptyLibrary, parseLibrary, mergeLibraries, fmtC, libraryDelta, serializeLibrary, libraryStats, libCs, findEntry, type EdgeStats, type Mode, type ProbLibrary,
 } from '../core/flux';
 import { aasCSVRows } from '../core/matrices';
 import { NAMES } from '../core/symbols';
@@ -26,12 +26,13 @@ const save = (name: string, text: string, type: string) => {
 };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const parseCs = (t: string) => [...new Set(t.split(/[\s,;]+/).map(Number).filter((x) => Number.isFinite(x) && x > 2.5 && x < 3.3).map((x) => +x.toFixed(6)))].sort((a, b) => b - a);
+const MAX_RANGE = 5000;
 
 export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
-  const [cText, setCText] = useState(C.toFixed(4));
+  const [cText, setCText] = useState(fmtC(C));
   const [from, setFrom] = useState(3.18), [to, setTo] = useState(3.0), [step, setStep] = useState(0.01);
   const [samples, setSamples] = useState(2000);
-  const [horizon, setHorizon] = useState(lib?.horizonTU ?? 20);
+  const [horizon, setHorizon] = useState(500); // give up after this many TU without a new region
   const [zMax, setZMax] = useState(0);
   const [skipDone, setSkipDone] = useState(true);
   const [busy, setBusy] = useState('');
@@ -39,19 +40,19 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
   const [tab, setTab] = useState<'aas' | 'table'>('aas');
   const [selC, setSelC] = useState<number | null>(null);
   const stop = useRef(false);
-  const libH = lib && lib.entries.length ? lib.horizonTU : null;
 
   const run = async () => {
     const Cs = parseCs(cText);
     if (!Cs.length) { setBusy('Enter C values, or fill the list with the range tool'); return; }
     stop.current = false; setRunning(true);
     const out: ProbLibrary = lib && lib.entries.length ? lib : emptyLibrary(horizon);
+    out.horizonTU = Math.max(out.horizonTU, horizon);
     const t0 = performance.now(), fresh = newRunId();
     try {
       for (let ic = 0; ic < Cs.length; ic++) {
         const c = Cs[ic];
-        if (skipDone && out.entries.some((e) => e.mode === mode && e.C === c)) continue;
-        const edges = edgesAt(c);
+        const edges = edgesAt(c).filter(([a, b]) => !(skipDone && findEntry(out, mode, c, a, b)));
+        if (!edges.length) continue;
         for (let ie = 0; ie < edges.length; ie++) {
           const [a, b] = edges[ie];
           const sm = edgeSampler(a, b, c, mode, zMax);
@@ -60,9 +61,9 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
           let st: EdgeStats | null = null;
           for (let ch = 0, done = 0; done < samples; ch++, done += CHUNK) {
             if (stop.current) { setBusy('stopped (finished C values are saved)'); return; }
-            const part = edgeStats(sm, Math.min(CHUNK, samples - done), { horizonTU: out.horizonTU, seed, chunk: ch, run });
+            const part = edgeStats(sm, Math.min(CHUNK, samples - done), { horizonTU: horizon, seed, chunk: ch, run });
             st = st ? mergeStats(st, part) : part;
-            setBusy(`${mode} · C ${ic + 1}/${Cs.length} = ${c.toFixed(4)} · edge ${ie + 1}/${edges.length} ${NAMES[a]} → ${NAMES[b]} · ${Math.min(done + CHUNK, samples)}/${samples}`);
+            setBusy(`${mode} · C ${ic + 1}/${Cs.length} = ${fmtC(c)} · edge ${ie + 1}/${edges.length} ${NAMES[a]} → ${NAMES[b]} · ${Math.min(done + CHUNK, samples)}/${samples}`);
             await tick();
           }
           if (st && st.n) addRun(out, st, runId);
@@ -79,7 +80,6 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
     try {
       const j = parseLibrary(JSON.parse(await f.text()));
       if (how === 'replace' || !lib || !lib.entries.length) { setLib(shipped && how !== 'replace' ? mergeLibraries(shipped, j) : j); setBusy(`loaded ${j.entries.length} edges from ${f.name}`); return; }
-      if (j.horizonTU !== lib.horizonTU) throw new Error(`horizon ${j.horizonTU} TU differs from this library (${lib.horizonTU} TU)`);
       setLib(mergeLibraries(lib, j)); setBusy(`merged ${f.name}: runs already present are counted once`);
     } catch (e) { setBusy(`could not read ${f.name}: ${(e as Error).message}`); }
   };
@@ -108,20 +108,22 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
           <span>→</span>
           <input type="number" step={0.005} value={to} onChange={(e) => setTo(+e.target.value)} title="to" />
           <span>by</span>
-          <input type="number" step={0.001} min={0.001} value={step} onChange={(e) => setStep(Math.max(0.001, +e.target.value))} title="step" />
+          <input type="number" step={0.0001} min={0.00001} value={step} onChange={(e) => setStep(Math.max(0.00001, +e.target.value))} title="step (down to 0.00001)" />
         </div>
         <div className="row wrap">
           <button onClick={() => {
-            const n = Math.min(400, Math.floor(Math.abs(from - to) / step + 1e-9) + 1), sgn = to < from ? -1 : 1;
-            setCText(parseCs(cText + ' ' + Array.from({ length: n }, (_, i) => (from + sgn * i * step).toFixed(4)).join(' ')).map((c) => c.toFixed(4)).join(', '));
+            const n0 = Math.floor(Math.abs(from - to) / step + 1e-9) + 1, n = Math.min(MAX_RANGE, n0), sgn = to < from ? -1 : 1;
+            if (n0 > MAX_RANGE) setBusy(`range limited to ${MAX_RANGE} values; use a larger step or a shorter range`);
+            setCText(parseCs(cText + ' ' + Array.from({ length: n }, (_, i) => (from + sgn * i * step).toFixed(6)).join(' ')).map(fmtC).join(', '));
           }}>add range</button>
-          <button onClick={() => setCText(parseCs(cText + ' ' + C.toFixed(4)).map((c) => c.toFixed(4)).join(', '))}>add current C</button>
+          <button onClick={() => setCText(parseCs(cText + ' ' + C.toFixed(6)).map(fmtC).join(', '))}>add current C</button>
           <button onClick={() => setCText('')}>clear</button>
         </div>
         <div className="dim">{parseCs(cText).length} C values</div>
         <label>samples / edge <input type="number" min={100} step={250} value={samples} onChange={(e) => setSamples(Math.max(100, +e.target.value))} /></label>
-        <label>horizon per step [TU] <input type="number" min={1} step={1} value={libH ?? horizon} disabled={libH !== null} onChange={(e) => setHorizon(Math.max(1, +e.target.value))} title={libH !== null ? 'fixed by the saved library' : ''} /></label>
-        <label className="chk"><input type="checkbox" checked={skipDone} onChange={(e) => setSkipDone(e.target.checked)} /> only C values without data (off: add a new run with new samples to every listed C)</label>
+        <label>give up after [TU] (1 TU = 4.35 d) <input type="number" min={10} step={50} value={horizon} onChange={(e) => setHorizon(Math.max(10, +e.target.value))} title="each sample is followed until it enters a new region; samples that have not after this long are left out" /></label>
+        <div className="dim">Each sample is followed until it enters a new region. Samples still in the same region after this time are left out and reported.</div>
+        <label className="chk"><input type="checkbox" checked={skipDone} onChange={(e) => setSkipDone(e.target.checked)} /> only edges without data (off: add a new run with new samples to every edge of every listed C)</label>
         <div className="row">
           {running ? <button onClick={() => { stop.current = true; }}>Stop</button> : <button className="primary" onClick={run}>Run</button>}
         </div>
@@ -168,7 +170,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
         {tab === 'table' && Cs.length > 0 && (
           <>
             <div className="seg wrap">
-              {Cs.map((c) => <button key={c} className={c === shownC ? 'on' : ''} onClick={() => setSelC(c)}>{c.toFixed(4)}</button>)}
+              {Cs.map((c) => <button key={c} className={c === shownC ? 'on' : ''} onClick={() => setSelC(c)}>{fmtC(c)}</button>)}
             </div>
             <table className="lab-table">
               <thead><tr><th>edge</th><th>flux</th><th>n</th><th>next</th><th>P</th><th>±95%</th><th>Parry</th><th>in graph</th></tr></thead>

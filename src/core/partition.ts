@@ -2,7 +2,7 @@
 // Bayesian code) and the display raster with the graph_region_v7 rules.
 import {
   MU, X_EARTH, X_MOON, R_EARTH, R_MOON, A_STAR, B_STAR, X_L1, X_L2, C_L1, C_L2,
-  X_G, R_G, WEDGE_SLOPE, EXTERIOR_SPLIT_X, twoU,
+  X_G, R_G, WEDGE_SLOPE, EXTERIOR_SPLIT_X, twoU, POCKET_1, POCKET_2,
 } from './constants';
 import { ID } from './symbols';
 
@@ -28,6 +28,10 @@ export function classify(x: number, y: number, C: number): number {
     else if (x < X_MOON) id = ID.MB1;
     else id = ID.MB2;
     if ((id === ID.ML && C > C_L1) || (id === ID.MR && C > C_L2)) return outsideMoon(x, y);
+    // detached pockets (see POCKET_* in constants.ts): accessible points only
+    const ay = Math.abs(y);
+    if ((id === ID.MT2 || id === ID.MB2) && C > POCKET_2.cAttach && ay > POCKET_2.yCut && twoU(x, y) >= C) return ID.MR;
+    if ((id === ID.MT1 || id === ID.MB1) && C > POCKET_1.cAttach && ay > POCKET_1.yCut && twoU(x, y) >= C) return y >= 0 ? ID.MT2 : ID.MB2;
     return id;
   }
   return outsideMoon(x, y);
@@ -41,8 +45,8 @@ export interface Raster {
 }
 
 /**
- * Display raster: v7 graph_region_map_xy + relabel_closed_gateway_caps +
- * merge_disconnected_lunar_fragments, then forbidden (2U* < C) cleared.
+ * Display raster: classify (which already relabels detached lunar pockets),
+ * then forbidden (2U* < C) cleared.
  * Row 0 is y = view.y0.
  */
 export function regionRaster(view: View, nx: number, ny: number, C: number): Raster {
@@ -59,38 +63,7 @@ export function regionRaster(view: View, nx: number, ny: number, C: number): Ras
       w[k] = twoU(x, y);
     }
   }
-  // merge detached fragments of the four central lunar quadrants
-  const rules: [number, number, boolean][] = [
-    [ID.MT1, ID.MT2, true], [ID.MT2, ID.MT1, true], [ID.MB1, ID.MB2, false], [ID.MB2, ID.MB1, false],
-  ];
-  const orig = label.slice();
-  for (const [src, nbr, upper] of rules) {
-    const mask = new Uint8Array(nx * ny);
-    let n = 0;
-    let yExt = upper ? Infinity : -Infinity;
-    for (let k = 0; k < mask.length; k++) {
-      if (orig[k] === src && w[k] >= C) {
-        mask[k] = 1; n++;
-        const yk = view.y0 + Math.floor(k / nx) * dy;
-        yExt = upper ? Math.min(yExt, yk) : Math.max(yExt, yk);
-      }
-    }
-    if (n < 2) continue;
-    const reached = new Uint8Array(nx * ny);
-    const stack: number[] = [];
-    for (let k = 0; k < mask.length; k++) {
-      if (!mask[k]) continue;
-      const yk = view.y0 + Math.floor(k / nx) * dy;
-      if (upper ? yk <= yExt + 1.5 * dy : yk >= yExt - 1.5 * dy) { reached[k] = 1; stack.push(k); }
-    }
-    while (stack.length) {
-      const k = stack.pop()!;
-      const i = k % nx, j = (k - i) / nx;
-      const nb = [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1];
-      for (const q of nb) if (q >= 0 && mask[q] && !reached[q]) { reached[q] = 1; stack.push(q); }
-    }
-    for (let k = 0; k < mask.length; k++) if (mask[k] && !reached[k]) label[k] = nbr;
-  }
+  // detached lunar pockets are handled exactly in classify (AAS 27-530 rule)
   for (let k = 0; k < label.length; k++) if (w[k] < C) label[k] = 0;
   return { nx, ny, view, label, w };
 }

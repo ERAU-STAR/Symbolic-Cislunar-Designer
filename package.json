@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "paper:r2": "npx --yes tsx paper/r2_edges.ts paper/config.json"
+    "preview": "vite preview"
   },
   "dependencies": {
     "jspdf": "^4.2.1",
