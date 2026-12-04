@@ -96,7 +96,8 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
   return (
     <div className="lab">
       <div className="lab-side">
-        <h3>Edge probabilities · CR3BP</h3>
+        <h3>Transport statistics · CR3BP</h3>
+        <div className="dim small">Flux-weighted transition probabilities on the symbolic graph, compared with the graph's maximum-entropy reference.</div>
         <div className="seg">
           <button className={mode === 'planar' ? 'on' : ''} onClick={() => setMode('planar')}>Planar</button>
           <button className={mode === 'spatial' ? 'on' : ''} onClick={() => setMode('spatial')}>Out-of-plane</button>

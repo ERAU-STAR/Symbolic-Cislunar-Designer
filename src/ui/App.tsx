@@ -24,13 +24,17 @@ import { edgePieces, widest, sectionStateOn, joinedSection, wrapInto, type Windo
 import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
+import { LabScreen } from './LabScreen';
+import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, fmtC, STAY, type Mode, type ProbLibrary } from '../core/flux';
+import { cacheGet } from '../core/cache';
+import type { ArrowProbs } from './GraphView';
 import { APP_VERSION, decodeStored, type PackedMap } from '../core/record';
 import { cachePut } from '../core/cache';
 import { setMapKeep } from './MapScreen';
 import { colorRegistry, setColorRegistry } from './palette';
 import { setCompareKeep } from './CompareScreen';
 
-type Screen = 'word' | 'map' | 'traj' | 'man' | 'cmp';
+type Screen = 'word' | 'map' | 'traj' | 'man' | 'cmp' | 'lab';
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('word');
@@ -66,6 +70,43 @@ export function App() {
   const [ptsState, setPtsState] = useState<{ key: string; list: MapPoint[] }>({ key: '', list: [] });
 
   const graph = useMemo(() => graphAt(regimeIndex(C)), [C]);
+  // edge-probability library: saved on this computer (IndexedDB) as the Lab computes it; on first use it starts from
+  // public/edge_prob_all.json if the app ships one. The graph overlay uses the Lab's planar / out-of-plane choice.
+  const LIB_KEY = 'flux:library:v3';
+  const [probLib, setProbLibState] = useState<ProbLibrary | null>(null);
+  const [shippedLib, setShippedLib] = useState<ProbLibrary | null>(null);
+  const [labMode, setLabMode] = useState<Mode>('planar');
+  const [showProbs, setShowProbs] = useState(false);
+  const setProbLib = (l: ProbLibrary | null) => { setProbLibState(l); cachePut(LIB_KEY, l ? serializeLibrary(l) : null); };
+  useEffect(() => {
+    (async () => {
+      // shipped (git) + saved on this computer (+ an older v2 save), merged by run id
+      let shipped: ProbLibrary | null = null, local: ProbLibrary | null = null;
+      try { const r = await fetch(`${import.meta.env.BASE_URL}edge_prob_all.json`); if (r.ok) shipped = parseLibrary(await r.json()); } catch { /* none shipped */ }
+      try {
+        const saved = await cacheGet<string | null>(LIB_KEY);
+        if (saved) local = parseLibrary(JSON.parse(saved));
+        else { const old = await cacheGet<unknown>('flux:library:v2'); if (old) local = parseLibrary(old); }
+      } catch { /* unreadable save */ }
+      setShippedLib(shipped);
+      // always a copy: the Lab adds runs to this object, the shipped one stays untouched
+      const lib = shipped ? mergeLibraries(shipped, local ?? emptyLibrary(shipped.horizonTU)) : local;
+      setProbLibState(lib);
+      if (lib) cachePut(LIB_KEY, serializeLibrary(lib));
+    })();
+  }, []);
+  const near = useMemo(() => entriesNear(probLib, C, labMode), [probLib, C, labMode]);
+  const arrowProbs = useMemo<ArrowProbs | null>(() => {
+    if (!showProbs || !near) return null;
+    const tag = `P at C = ${fmtC(near.C)} (${labMode === 'planar' ? 'planar' : 'out-of-plane'})`;
+    if (word.length >= 2) {
+      const i = word[word.length - 2], j = word[word.length - 1], m = edgeProbs(near.list, i, j);
+      if (!m) return { mode: 'edge', P: new Map(), terminal: `${tag}: no data for ${NAMES[i]} → ${NAMES[j]}` };
+      const term = [...m].filter(([k]) => k === STAY || k === ID.EC || k === ID.MC).map(([k, p]) => `${k === STAY ? 'stays' : NAMES[k] + '*'} ${(100 * p).toFixed(1)}%`);
+      return { mode: 'edge', P: new Map([[j, m]]), terminal: `${tag}, given ${NAMES[i]} → ${NAMES[j]}${term.length ? ' · ' + term.join(' · ') : ''}` };
+    }
+    return { mode: 'vertex', P: vertexProbs(near.list), terminal: `${tag} · P(next | current region), flux-weighted` };
+  }, [showProbs, near, word, labMode]);
   const allowed = useMemo(() => {
     // E_C / M_C are cylinders of the body radius: in the plane entering them is an impact (E_C* / M_C*), but an
     // out-of-plane trajectory can pass over a pole and go on, so they are ordinary symbols of a word
@@ -356,6 +397,7 @@ export function App() {
           <button className={screen === 'cmp' ? 'on' : ''} disabled={!canMap} onClick={() => setScreen('cmp')} title="the section map across models, epochs, ψ₃ or z, side by side">3 · Perturbations</button>
           <button className={screen === 'traj' ? 'on' : ''} disabled={!pick || !canMap} onClick={() => setScreen('traj')}>4 · Trajectory</button>
           <button className={screen === 'man' ? 'on' : ''} disabled={!pick || !canMap} onClick={() => setScreen('man')}>5 · Maneuvers{burns.length ? ` (${burns.length})` : ''}</button>
+          <button className={screen === 'lab' ? 'on' : ''} onClick={() => setScreen('lab')} title="transition probabilities (flux-weighted) and entropy on the symbolic graph, CR3BP">6 · Transport statistics</button>
         </nav>
       </header>
 
@@ -371,6 +413,12 @@ export function App() {
             <div className="seg overlay right">
               <button className={view === 'regions' ? 'on' : ''} onClick={() => setView('regions')}>Regions</button>
               <button className={view === 'graph' ? 'on' : ''} onClick={() => setView('graph')}>Graph</button>
+              {view === 'graph' && (
+                <button className={showProbs ? 'on' : ''} onClick={() => setShowProbs((v) => !v)}
+                  title={near ? `transition probabilities at C = ${near.C.toFixed(4)}` : 'no probabilities near this C yet: compute them in Transport statistics or load edge_prob_all.json'}>
+                  P{showProbs && !near ? ' (no data)' : ''}
+                </button>
+              )}
             </div>
             <button className="overlay export-btn" onClick={() => setWordExport(true)} title="a publication figure of this view (PDF / SVG / PNG) with its settings file">Export figure…</button>
             {wordExport && <ExportDialog kind={view === 'graph' ? 'graph' : 'regions'} base={`${view === 'graph' ? 'graph' : 'regions'}_C${C.toFixed(4)}${word.length ? '_' + word.map((i) => NAMES[i].replace('_', '')).join('-') : ''}`}
@@ -385,9 +433,15 @@ export function App() {
             )}
             {view === 'regions'
               ? <RegionView C={C} word={word} allowed={allowed} onPick={add} section={entryOk ? piece : null} overlay={ovAll} />
-              : <GraphView graph={graph} word={word} allowed={allowed} onPick={add} />}
+              : <GraphView graph={graph} word={word} allowed={allowed} onPick={add} probs={arrowProbs} />}
           </div>
           <CSlider C={C} onChange={setCAndReset} />
+        </main>
+      )}
+
+      {screen === 'lab' && (
+        <main className="full">
+          <LabScreen C={C} lib={probLib} setLib={setProbLib} shipped={shippedLib} mode={labMode} setMode={setLabMode} />
         </main>
       )}
 

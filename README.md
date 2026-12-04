@@ -47,6 +47,7 @@ cached in the browser, so a map you have computed once opens instantly the next 
 - [Quick start](#quick-start)
 - [The symbolic partition](#the-symbolic-partition)
 - [Using the app](#using-the-app)
+- [Transport statistics](#6--transport-statistics)
 - [Publication figures](#publication-figures)
 - [Notation](#notation)
 - [Dynamical models](#dynamical-models)
@@ -334,6 +335,22 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
 - **Export**: the plan as JSON (order, side, burn times, Δv in the chosen frame, rotating and inertial components,
   model states and C before and after each burn).
 
+### 6 · Transport statistics
+How likely each transition of the symbolic graph is, in the planar or out-of-plane CR3BP, and how this compares
+with the graph's maximum-entropy (Parry) reference of AAS 27-530.
+- **Flux measure**: every directed edge i → j of the graph is a section; its states are sampled with the flux
+  weight (planar v cos α ds dα; out-of-plane v² cos θ dA dΩ) and followed until they enter a new region k (or hit
+  E_C / M_C). Samples that have not entered a new region after the limit (default 500 TU) are left out and
+  reported as unresolved.
+- **Results**: P(k | i → j) per edge, the one-step matrix P(next | current region), first- and second-order
+  entropies (memory), and the AAS figures redone with the data (Fig. 7b regimes, Fig. 11 Parry vs flux, Fig. 8
+  entropy rates, Fig. 9 interface entropy), each with SVG / PNG / CSV.
+- **Data**: the app ships `public/edge_prob_all.json` (planar CR3BP, C = 3.25 … 2.95) and merges it with the runs
+  computed in this browser (saved on this computer). Runs have ids, so files can be merged in any order. "export all
+  (for git)" writes the file to commit; "reset to git data" drops the local runs.
+- **On the graph** (screen 1, Graph view): the **P** button draws the probabilities at the nearest C with data.
+- The same computation runs from the command line: `npm run paper:r2` (see `paper/README.md`).
+
 ### Model box (screens 2–5)
 - Perturbation switches choose the model (see [Dynamical models](#dynamical-models)).
 - **Earth return** (off by default): LEO (6,578 km), GEO (42,164 km) or a typed radius. A trajectory that comes
@@ -562,6 +579,9 @@ src/
     mission.ts          OEM / Horizons parsing, mission word, crossings, maneuver detection
     missionFit.ts       fitting mission maneuvers to the real trajectory
     record.ts           app version, packed map results and reference trajectories for figure settings files
+    flux.ts             flux-measure sampling, edge probabilities, probability library (screen 6, paper scripts)
+    matrices.ts         Parry and flux matrices, entropy rates, AAS figure data
+    flowAnalysis.ts     measure-theoretic analysis of the graph from the probability library (not used by the screens)
   ui/
     App.tsx             screens, header, shared state
     Splash.tsx          start screen
@@ -575,6 +595,7 @@ src/
     ManeuverScreen.tsx  maneuver screen
     CompareScreen.tsx   perturbation analysis (screen 3)
     DvMap.tsx           Δv symbolic map
+    LabScreen.tsx, LabMatrices.tsx, LabCharts.tsx   transport statistics (screen 6) and its AAS figures
     MissionPanel.tsx    real missions
     ModelPanel.tsx      model and epoch box
     palette.ts          class color schemes
@@ -584,6 +605,8 @@ public/
   brand/                logo, STAR Group mark, NSF logo
   data/                 ephemeris tables, phase table, QPO data
   data/missions/        Artemis I / II OEM files
+  edge_prob_all.json    flux-weighted edge probabilities (planar CR3BP), shipped with the app
+paper/                  command-line computations for the manuscript (npm run paper:r2)
 tests/                  checks (run with npx tsx tests/<name>.ts)
 validation/             Fig. 12 reference map from the paper
 ```

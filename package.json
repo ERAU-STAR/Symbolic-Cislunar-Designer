@@ -1,12 +1,13 @@
 {
   "name": "cislunar-symbolic-designer",
   "private": true,
-  "version": "1.5.1",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "paper:r2": "npx --yes tsx paper/r2_edges.ts paper/config.json"
   },
   "dependencies": {
     "jspdf": "^4.2.1",

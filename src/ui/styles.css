@@ -302,3 +302,57 @@ nav .io-msg { align-self: center; max-width: 260px; overflow: hidden; text-overf
 .ebp-table th, .ebp-table td { padding: 2px 4px; text-align: right; border-bottom: 1px solid #eef0f3; white-space: nowrap; }
 .ebp-table th:first-child, .ebp-table td:first-child { text-align: left; }
 .ebp-wrap { overflow-x: auto; }
+
+/* Lab screen */
+.lab { display: flex; gap: 16px; height: 100%; min-height: 0; padding: 12px; box-sizing: border-box; }
+.lab-side { width: 300px; flex: none; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.lab-side h3, .lab-side h4 { margin: 4px 0; }
+.lab-side label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.lab-side input { padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+.lab-side .row { display: flex; gap: 6px; }
+.lab-side .row.wrap { flex-wrap: wrap; }
+.lab-side .row.wrap button { font-size: 12px; }
+.lab-side .file input { border: none; padding: 0; }
+.lab-main { flex: 1; min-width: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.lab-lines { font-size: 12px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 0; white-space: pre-wrap; }
+.lab-table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lab-table th, .lab-table td { padding: 3px 10px; text-align: right; }
+.lab-table th:first-child, .lab-table td:first-child, .lab-table td:nth-child(3) { text-align: left; }
+.lab-table thead th { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line); }
+.lab-table tr.first td { border-top: 1px solid #e5e7eb; }
+@media (max-width: 760px) { .lab { flex-direction: column; } .lab-side { width: auto; } }
+.lab-side textarea { padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; font: inherit; font-size: 12px; resize: vertical; }
+.lab-side .row.range { align-items: center; gap: 4px; }
+.lab-side .row.range input { width: 84px; padding: 4px 5px; }
+.lab-side .chk { flex-direction: row; align-items: flex-start; gap: 6px; }
+.lab-side .chk input { margin-top: 3px; }
+.lab .filebtn { display: inline-flex; align-items: center; font-size: 12px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; flex-direction: row; }
+.lab .filebtn input { display: none; }
+.lab-main .row { display: flex; gap: 10px; align-items: center; }
+.lab-main .row.wrap { flex-wrap: wrap; }
+.lab-main label.inline { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.lab-main select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 7px; font: inherit; }
+.lab-chart { margin: 0; max-width: 900px; }
+.lab-chart figcaption { font-weight: 600; font-size: 14px; margin: 4px 0; }
+.lab-chart svg { width: 100%; height: auto; display: block; }
+.chart-note { margin: 0 0 6px; max-width: 860px; font-size: 12px; }
+.lab-table.small { font-size: 12px; max-width: 620px; }
+.lab-side > *, .lab-main > * { flex: none; }
+
+/* Lab: AAS figures tab */
+.lab-mats { display: flex; flex-direction: column; gap: 8px; }
+.lab-mats > * { flex: none; }
+.mat-controls { gap: 14px; }
+.lab-main label.slider input[type=range] { width: 260px; }
+.mat-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.mat-row.two .lab-chart { flex: 1 1 420px; max-width: 620px; }
+.lab-chart.mat { width: 300px; max-width: 32%; min-width: 240px; }
+.lab-chart.wide { max-width: 1100px; }
+.mat-note { font-size: 11px; margin-top: -2px; }
+.cbar { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.cbar > div { width: 200px; height: 10px; border-radius: 3px; }
+.cslide { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 13px; }
+.cslide input[type=range] { width: 260px; }
+.inline-sel { margin-left: 10px; font-weight: 400; font-size: 12px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; }
+.fig-export { margin-left: 10px; display: inline-flex; gap: 4px; vertical-align: middle; }
+.fig-export button { font-size: 10px; padding: 1px 6px; font-weight: 500; }
