@@ -346,8 +346,9 @@ with the graph's maximum-entropy (Parry) reference of AAS 27-530.
   entropies (memory), and the AAS figures redone with the data (Fig. 7b regimes, Fig. 11 Parry vs flux, Fig. 8
   entropy rates, Fig. 9 interface entropy), each with SVG / PNG / CSV.
 - **Data**: the app ships `public/edge_prob_all.json` (planar CR3BP, C = 3.25 … 2.95) and merges it with the runs
-  computed in this browser (saved on this computer). Runs have ids, so files can be merged in any order. "export all
-  (for git)" writes the file to commit; "reset to git data" drops the local runs.
+  computed in this browser. Only the runs computed here are saved on this computer, so a new shipped file replaces
+  the old one completely. Runs have ids, so files can be merged in any order. "export all (for git)" writes the file
+  to commit; "reset to git data" drops the local runs.
 - **On the graph** (screen 1, Graph view): the **P** button draws the probabilities at the nearest C with data.
 - The same computation runs from the command line: `npm run paper:r2` (see `paper/README.md`).
 

@@ -28,6 +28,21 @@ How the data flows:
 - "import + merge" is safe to repeat. "reset to git data" drops the local runs.
 - Older files (version 1 or 2) are read and converted.
 
+## The shipped library (v2)
+
+`public/edge_prob_all.json` is computed from scratch with the current code: the 0.001 grid C = 3.25 ... 2.95, the
+0.0001 grid within +-0.002 of every graph threshold (this includes the narrow G(6), 3.0121503 < C < 3.0125077), and
+C = 3.1666; 5000 samples per directed edge, give up after 500 TU, first run `s1r0` (558 C in `paper/runs/C_list.txt`).
+On Windows, from the repository folder:
+
+1. `paper\runs\run_all.bat` runs the 8 parts (`paper/runs/config_1.json` ... `config_8.json`) at the same time, each
+   in its own window; each part saves after every C in `paper/out/partN/`.
+2. When all windows show `total ... s`: `paper\runs\merge.bat` merges the parts (`paper/merge.ts`), writes the tables
+   in `paper/out/all/` and copies the library to `public/edge_prob_all.json`.
+3. Commit `public/edge_prob_all.json` (`paper/out/` is not in git).
+
+A part that stopped can be continued: in its config set `"merge": true` and remove the C values it already has.
+
 ## Figures
 
 Every figure of the "AAS figures" tab (Transport statistics screen) has SVG and PNG buttons (PNG at 4x). Colorbars and regime legends are

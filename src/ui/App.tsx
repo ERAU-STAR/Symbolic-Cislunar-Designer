@@ -25,7 +25,7 @@ import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
 import { LabScreen } from './LabScreen';
-import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, fmtC, STAY, type Mode, type ProbLibrary } from '../core/flux';
+import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, libraryDelta, fmtC, STAY, type Mode, type ProbLibrary } from '../core/flux';
 import { cacheGet } from '../core/cache';
 import type { ArrowProbs } from './GraphView';
 import { APP_VERSION, decodeStored, type PackedMap } from '../core/record';
@@ -70,29 +70,29 @@ export function App() {
   const [ptsState, setPtsState] = useState<{ key: string; list: MapPoint[] }>({ key: '', list: [] });
 
   const graph = useMemo(() => graphAt(regimeIndex(C)), [C]);
-  // edge-probability library: saved on this computer (IndexedDB) as the Lab computes it; on first use it starts from
-  // public/edge_prob_all.json if the app ships one. The graph overlay uses the Lab's planar / out-of-plane choice.
-  const LIB_KEY = 'flux:library:v3';
+  // edge-probability library = the file shipped with the app (public/edge_prob_all.json, from git) + the runs computed
+  // on this computer. Only the runs computed here are saved (IndexedDB), so a new shipped file replaces the old one
+  // completely. (Up to v2.0.0 the merged library was saved, under 'flux:library:v3'; those saves are not read, so data
+  // from an older shipped file cannot come back.) The graph overlay uses the screen's planar / out-of-plane choice.
+  const LIB_KEY = 'flux:library:v4-local';
   const [probLib, setProbLibState] = useState<ProbLibrary | null>(null);
   const [shippedLib, setShippedLib] = useState<ProbLibrary | null>(null);
+  const shippedRef = useRef<ProbLibrary | null>(null);
   const [labMode, setLabMode] = useState<Mode>('planar');
   const [showProbs, setShowProbs] = useState(false);
-  const setProbLib = (l: ProbLibrary | null) => { setProbLibState(l); cachePut(LIB_KEY, l ? serializeLibrary(l) : null); };
+  const setProbLib = (l: ProbLibrary | null) => { setProbLibState(l); cachePut(LIB_KEY, l ? serializeLibrary(libraryDelta(l, shippedRef.current)) : null); };
   useEffect(() => {
     (async () => {
-      // shipped (git) + saved on this computer (+ an older v2 save), merged by run id
+      // shipped (git) + the runs computed on this computer, merged by run id
       let shipped: ProbLibrary | null = null, local: ProbLibrary | null = null;
-      try { const r = await fetch(`${import.meta.env.BASE_URL}edge_prob_all.json`); if (r.ok) shipped = parseLibrary(await r.json()); } catch { /* none shipped */ }
-      try {
-        const saved = await cacheGet<string | null>(LIB_KEY);
-        if (saved) local = parseLibrary(JSON.parse(saved));
-        else { const old = await cacheGet<unknown>('flux:library:v2'); if (old) local = parseLibrary(old); }
-      } catch { /* unreadable save */ }
+      try { const r = await fetch(`${import.meta.env.BASE_URL}edge_prob_all.json`, { cache: 'no-cache' }); if (r.ok) shipped = parseLibrary(await r.json()); } catch { /* none shipped */ }
+      try { const saved = await cacheGet<string | null>(LIB_KEY); if (saved) local = parseLibrary(JSON.parse(saved)); } catch { /* unreadable save */ }
+      shippedRef.current = shipped;
+      cachePut('flux:library:v3', null); cachePut('flux:library:v2', null); // old saves of the merged library
       setShippedLib(shipped);
-      // always a copy: the Lab adds runs to this object, the shipped one stays untouched
+      // always a copy: the screen adds runs to this object, the shipped one stays untouched
       const lib = shipped ? mergeLibraries(shipped, local ?? emptyLibrary(shipped.horizonTU)) : local;
       setProbLibState(lib);
-      if (lib) cachePut(LIB_KEY, serializeLibrary(lib));
     })();
   }, []);
   const near = useMemo(() => entriesNear(probLib, C, labMode), [probLib, C, labMode]);

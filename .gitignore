@@ -4,3 +4,4 @@ artifact/
 # tsc output (the app is built by Vite from the .ts / .tsx sources)
 src/**/*.js
 *.tsbuildinfo
+paper/out/

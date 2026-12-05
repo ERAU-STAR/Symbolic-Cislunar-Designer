@@ -1,0 +1,11 @@
+{
+  "_help": "tables (CSV, summary) of the merged library in paper/out/all; no new runs.",
+  "C": [],
+  "mode": "planar",
+  "zMax": 0,
+  "samples": 5000,
+  "horizonTU": 500,
+  "merge": true,
+  "out": "paper/out/all",
+  "runId": ""
+}
