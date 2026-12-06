@@ -34,6 +34,9 @@ export interface PropOptions {
    *  radius) over the speed, so that no step jumps over the Moon or the Earth (the Moon is ~0.004 TU across at
    *  impact speed, less than the default hMax). Used by the flux statistics, where impacts are outcomes. */
   bodyGuard?: boolean;
+  /** CR3BP only: when the region changes over a step, classify 16 points of the step (cubic Hermite in position) so
+   *  that a region crossed within one step (a thin corner, e.g. M_R next to the ellipse at x = x_L2) is recorded */
+  subRegions?: boolean;
 }
 
 export interface PropResult {
@@ -128,8 +131,23 @@ export function propagate(x0: State, o: PropOptions): PropResult {
     // impact (e.g. M_1 -> M_2 across x = x_Moon, which passes through the Moon) are recorded in order
     if (err <= 1 && h > hImp && dyn.impact(last ? tFin : t + hs, ynew)) { h *= 0.25; continue; }
     if (err <= 1) {
+      const yPrev = y, fPrev = f0, hStep = hs;
       t = last ? tFin : t + hs; y = Float64Array.from(ynew); f0 = Float64Array.from(fnew);
       dyn.puls(t, y, pos);
+      if (o.subRegions && tokens.length) {
+        const idEnd = classify(pos[0], pos[1], Cj);
+        if (idEnd !== tokens[tokens.length - 1]) {
+          for (let q = 1; q < 16; q++) {
+            const th = q / 16, h00 = 2 * th ** 3 - 3 * th ** 2 + 1, h10 = th ** 3 - 2 * th ** 2 + th, h01 = -2 * th ** 3 + 3 * th ** 2, h11 = th ** 3 - th ** 2;
+            const px = h00 * yPrev[0] + h10 * hStep * fPrev[0] + h01 * y[0] + h11 * hStep * f0[0];
+            const py = h00 * yPrev[1] + h10 * hStep * fPrev[1] + h01 * y[1] + h11 * hStep * f0[1];
+            const id = classify(px, py, Cj);
+            if (id === ID.EC || id === ID.MC) continue; // impacts are decided by the impact test
+            if (push(id, t - hStep * (1 - th)) && o.stop && o.stop(tokens)) { status = 3; break; }
+          }
+          if (status === 3) break;
+        }
+      }
       if (rec) { rec.t.push(t / sc); rec.P.push([pos[0], pos[1], pos[2]]); rec.I.push(dyn.inertial(t, y)); }
       const imp = dyn.impact(t, y);
       if (imp === 1) { push(ID.MC, t); status = 1; break; }

@@ -349,7 +349,11 @@ with the graph's maximum-entropy (Parry) reference of AAS 27-530.
   X*). Where trajectories leave, others come in with the same flux, so the inputs are sampled as edges too: X* → X_L /
   X_T / X_B from the circle, and
   launches E_C → E_T / E_B / E_R and M_C → M_T1 / M_T2 / M_B1 / M_B2 from the body surfaces (planar). Section
-  pieces stop at R_OUT, the Earth rays start at the Earth's surface, and the pieces next to a body reach its surface.
+  pieces stop exactly at R_OUT, the Earth rays start at the Earth's surface, the pieces next to a body reach its
+  surface, and every other piece end is located by bisection (not on the 0.05° / 0.001 scan grid). Along the
+  trajectories, a step that changes the region is sub-sampled (16 points, cubic Hermite), so a thin corner crossed
+  within one step (e.g. M_R next to the ellipse at x = x_L2) is recorded, and steps near a body are limited so that
+  none jumps over it. These refinements are used by the statistics only; the maps are unchanged.
   With all inputs, the flux into every region equals the flux out of it, so the row weights are true arrival shares;
   **flux balance** (CSV, and `flux_balance.csv` of `npm run paper:r2`) checks this for every region and outcome, and
   `npx tsx tests/flux_balance.ts <C> <samples>` prints it (all pairs within ~2–3 sigma at C = 3.2, 3.11, 3.0124, 3.0,

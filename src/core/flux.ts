@@ -116,13 +116,46 @@ export function inputPieces(src: number, tgt: number, C: number): Piece[] {
 
 /** distance of a point from the nearer body surface (negative inside) */
 const bodyDist = (x: number, y: number) => Math.min(Math.hypot(x - X_EARTH, y) - R_EARTH, Math.hypot(x - X_MOON, y) - R_MOON);
-/** the section pieces the flux statistics use: inputs, or the edge's pieces with every end that stops short of a body
- *  (the scan step of edgePieces, 0.001, is a fifth of the Moon's radius) moved onto the body surface, and the
- *  Earth rays from the surface: the strip next to a body has the highest speeds and the most impacts */
+/** does the point s of piece p belong to the src -> tgt section (accessible, the two sides classified src and tgt)? */
+function onSection(p: Piece, s: number, src: number, tgt: number, C: number, d = 1e-6) {
+  const [x, y] = p.shape.pt(s), [nx, ny] = p.shape.nrm(s), g = p.sign;
+  if (!(twoU(x, y) > C)) return false;
+  return classify(x + g * d * nx, y + g * d * ny, C) === tgt && (isInput(src) ? bodyDist(x, y) >= -1e-12 || src === OUT : classify(x - g * d * nx, y - g * d * ny, C) === src);
+}
+/** move both ends of a piece to where the section really ends (the scans stop on a grid of `step`; for a narrow
+ *  opening next to a zero-velocity curve, or a short arc, the missing end can be a noticeable share of its flux) */
+function refineEnds(p: Piece, src: number, tgt: number, C: number): Piece {
+  const q = { ...p }, st = p.shape.step;
+  for (const end of ['s0', 's1'] as const) {
+    const dir = end === 's0' ? -1 : 1;
+    let a = q[end], b = a + dir * st; // a on the section, b (one step out) not, unless the scan stopped elsewhere
+    if (!onSection(q, a, src, tgt, C) || onSection(q, b, src, tgt, C)) continue;
+    for (let k = 0; k < 50; k++) { const m = 0.5 * (a + b); if (onSection(q, m, src, tgt, C)) a = m; else b = m; }
+    q[end] = a;
+  }
+  return q;
+}
+/** a piece cut at the circle r = R_OUT (exactly), or null if it lies outside */
+function clipOut(p: Piece): Piece | null {
+  const r = (s: number) => Math.hypot(...p.shape.pt(s)) - R_OUT;
+  const in0 = r(p.s0) <= 0, in1 = r(p.s1) <= 0;
+  if (in0 && in1) return p;
+  if (!in0 && !in1) { const m = r(0.5 * (p.s0 + p.s1)) <= 0; if (!m) return null; }
+  const cut = (a: number, b: number) => { for (let k = 0; k < 60; k++) { const m = 0.5 * (a + b); if (r(m) <= 0) a = m; else b = m; } return a; };
+  const q = { ...p };
+  if (!in0) { const mid = 0.5 * (p.s0 + p.s1); q.s0 = cut(r(mid) <= 0 ? mid : p.s1, p.s0); }
+  if (!in1) { const mid = 0.5 * (p.s0 + p.s1); q.s1 = cut(r(mid) <= 0 ? mid : p.s0, p.s1); }
+  return q.s1 > q.s0 ? q : null;
+}
+/** the section pieces the flux statistics use: inputs (ends refined), or the edge's pieces with the ends refined, cut
+ *  at R_OUT, every end that stops short of a body moved onto its surface (the scan step of edgePieces, 0.001, is a
+ *  fifth of the Moon's radius), and the Earth rays from the surface: the strip next to a body has the highest speeds
+ *  and the most impacts */
 export function fluxPieces(src: number, tgt: number, C: number): Piece[] {
-  if (isInput(src)) return inputPieces(src, tgt, C);
-  return edgePieces(src, tgt, C).map((p0) => {
-    const p = p0.shape.id.startsWith('ray') && p0.s0 <= p0.shape.s0 + p0.shape.step ? { ...p0, s0: R_EARTH } : { ...p0 };
+  if (isInput(src)) return inputPieces(src, tgt, C).map((p) => refineEnds(p, src, tgt, C));
+  const out: Piece[] = [];
+  for (const p0 of edgePieces(src, tgt, C)) {
+    let p = refineEnds(p0.shape.id.startsWith('ray') && p0.s0 <= p0.shape.s0 + p0.shape.step ? { ...p0, s0: R_EARTH } : p0, src, tgt, C);
     const reach = 3 * p.shape.step * (speedOf(p, p.s0) || 1);
     for (const end of ['s0', 's1'] as const) {
       const s = p[end], dir = end === 's0' ? -1 : 1, [x, y] = p.shape.pt(s), d = bodyDist(x, y);
@@ -131,10 +164,12 @@ export function fluxPieces(src: number, tgt: number, C: number): Piece[] {
       let a = s, b = s + dir * 3 * p.shape.step;
       if (bodyDist(...p.shape.pt(b)) > 0) continue;
       for (let i = 0; i < 60; i++) { const m = 0.5 * (a + b); if (bodyDist(...p.shape.pt(m)) > 0) a = m; else b = m; }
-      p[end] = a;
+      p = { ...p, [end]: a };
     }
-    return p;
-  });
+    const c = clipOut(p);
+    if (c) out.push(c);
+  }
+  return out;
 }
 const insideOut = (x: number, y: number) => Math.hypot(x, y) <= R_OUT;
 
@@ -232,7 +267,7 @@ export function edgeStats(sm: EdgeSampler, N: number, o: StatsOpts): EdgeStats {
     const smp = sm.sample(u);
     if (!smp) { st.bad++; continue; }
     const x0 = stateOf(smp, sm.C)!;
-    const f = propagate(x0, { tEnd: o.horizonTU, C: sm.C, rOut: R_OUT, bodyGuard: true, stop: (t) => t.length >= 3 - off });
+    const f = propagate(x0, { tEnd: o.horizonTU, C: sm.C, rOut: R_OUT, bodyGuard: true, subRegions: true, stop: (t) => t.length >= 3 - off });
     let k: number = STAY, tk = NaN;
     if (sm.src === ID.EC || sm.src === ID.MC) {
       // from a body surface: the start point is inside the body and the first step can carry the state through a
@@ -250,7 +285,7 @@ export function edgeStats(sm: EdgeSampler, N: number, o: StatsOpts): EdgeStats {
     if (k !== STAY) { st.tSum += tk; st.tCnt++; }
     let h = sm.src;
     if (!isInput(sm.src)) {
-      const b = propagate(x0, { tEnd: o.horizonTU, C: sm.C, dir: -1, rOut: R_OUT, bodyGuard: true, stop: (t) => t.length >= 2 }); // [src, h]
+      const b = propagate(x0, { tEnd: o.horizonTU, C: sm.C, dir: -1, rOut: R_OUT, bodyGuard: true, subRegions: true, stop: (t) => t.length >= 2 }); // [src, h]
       h = b.tokens.length >= 2 ? b.tokens[1] : NONE;
     }
     st.n++;
