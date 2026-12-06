@@ -339,9 +339,21 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
 How likely each transition of the symbolic graph is, in the planar or out-of-plane CR3BP, and how this compares
 with the graph's maximum-entropy (Parry) reference of AAS 27-530.
 - **Flux measure**: every directed edge i → j of the graph is a section; its states are sampled with the flux
-  weight (planar v cos α ds dα; out-of-plane v² cos θ dA dΩ) and followed until they enter a new region k (or hit
-  E_C / M_C). Samples that have not entered a new region after the limit (default 500 TU) are left out and
-  reported as unresolved.
+  weight (planar v cos α ds dα; out-of-plane v² cos θ dA dΩ) and followed until they enter a new region k, hit
+  E_C / M_C, or leave the interaction region. Samples that have not done any of these after the limit (default
+  500 TU) are left out and reported as unresolved.
+- **Closed interaction region** (since v2.1): the exterior regions are unbounded, so the region is closed at the
+  circle r = R_OUT = 2.5 about the barycenter (~960 000 km; the structure of the partition ends at r ≈ 1.32, the
+  Earth's Hill sphere is at 3.9). Leaving it is an outcome, written with a star like an impact: X_L*, X_T*, X_B* for the
+  exterior region it leaves from (E_C*, M_C*: impacts; a star marks the end of a trajectory; in the matrix one column
+  X*). Where trajectories leave, others come in with the same flux, so the inputs are sampled as edges too: X* → X_L /
+  X_T / X_B from the circle, and
+  launches E_C → E_T / E_B / E_R and M_C → M_T1 / M_T2 / M_B1 / M_B2 from the body surfaces (planar). Section
+  pieces stop at R_OUT, the Earth rays start at the Earth's surface, and the pieces next to a body reach its surface.
+  With all inputs, the flux into every region equals the flux out of it, so the row weights are true arrival shares;
+  **flux balance** (CSV, and `flux_balance.csv` of `npm run paper:r2`) checks this for every region and outcome, and
+  `npx tsx tests/flux_balance.ts <C> <samples>` prints it (all pairs within ~2–3 sigma at C = 3.2, 3.11, 3.0124, 3.0,
+  2.96). Library files of earlier versions (open exterior) are refused.
 - **Results**: P(k | i → j) per edge, the one-step matrix P(next | current region), first- and second-order
   entropies (memory), and the AAS figures redone with the data (Fig. 7b regimes, Fig. 11 Parry vs flux, Fig. 8
   entropy rates, Fig. 9 interface entropy), each with SVG / PNG / CSV.

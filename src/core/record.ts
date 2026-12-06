@@ -6,7 +6,7 @@ import { TSTAR_DAYS, LSTAR_KM, MU } from './constants';
 import type { Dyn } from './models';
 import type { Stored } from './mapEngine';
 
-export const APP_VERSION = '2.0.1';
+export const APP_VERSION = '2.1.1';
 
 // ------------------------------------------------------------------ typed arrays <-> base64
 const toB64 = (a: ArrayBufferView) => {
@@ -37,7 +37,7 @@ export function decodeStored(p: PackedMap): Stored {
 }
 
 // ------------------------------------------------------------------ reference trajectories
-const STOP = ['horizon', 'Moon impact', 'Earth impact', 'stopped', 'Earth return'];
+const STOP = ['horizon', 'Moon impact', 'Earth impact', 'stopped', 'Earth return', 'escape'];
 export const REF_UNITS = {
   section_state: 'pulsating Earth-Moon rotating frame, barycentric: position in Earth-Moon distances, velocity d/d tau (tau = t / TSTAR)',
   model_initial_state: 'the model\'s own state vector at the epoch: CR3BP/ER3BP pulsating (ER3BP adds the true anomaly), HR4BP/QHR4BP Hill units (LH, 1/n) in the Sun-EMB rotating frame (+ Earth-Moon state), HFEM km and km/s geocentric J2000',

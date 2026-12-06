@@ -1,9 +1,9 @@
 // Model-agnostic DOP853 propagation with on-line symbolic tracking.
 // Region ids are taken from each model's own Earth-Moon pulsating frame.
-import { MU, twoU } from './constants';
+import { MU, twoU, R_EARTH, R_MOON } from './constants';
 import { A, B, C as CS, E3, E5 } from './dop853_coeffs';
 import { classify } from './partition';
-import { isLunar, ID } from './symbols';
+import { isLunar, ID, ID_OUT } from './symbols';
 import { makeDyn, type Dyn, type Inertial } from './models';
 
 export type State = number[]; // section state [x y z vx vy vz] (instantaneous units)
@@ -27,12 +27,19 @@ export interface PropOptions {
   /** Earth-return radius [km] (0 = off): stop with status 4 when the trajectory comes inside it (3D distance
    *  from the Earth, in the propagation direction; a start inside it counts only after leaving it) */
   retKm?: number;
+  /** escape radius (barycentric distance in the x-y plane, 0 = off): stop with status 5 and the token ID_OUT when an
+   *  accepted step ends beyond it (flux statistics: the region is closed at R_OUT) */
+  rOut?: number;
+  /** CR3BP only: limit each step to half the distance to the nearest body surface (at least a quarter of its
+   *  radius) over the speed, so that no step jumps over the Moon or the Earth (the Moon is ~0.004 TU across at
+   *  impact speed, less than the default hMax). Used by the flux statistics, where impacts are outcomes. */
+  bodyGuard?: boolean;
 }
 
 export interface PropResult {
   tokens: number[]; // fine region ids, consecutive duplicates removed
   times: number[]; // entry time of each token [tau]
-  status: 0 | 1 | 2 | 3 | 4; // 0 horizon, 1 Moon impact, 2 Earth impact, 3 stopped early, 4 Earth return (retKm)
+  status: 0 | 1 | 2 | 3 | 4 | 5; // 0 horizon, 1 Moon impact, 2 Earth impact, 3 stopped early, 4 Earth return (retKm), 5 escape (rOut)
   tEnd: number; // [tau]
   t?: number[]; // [tau]
   P?: number[][]; // pulsating (x, y, z)
@@ -42,6 +49,7 @@ export interface PropResult {
 }
 
 let defaultDyn: Dyn | null = null;
+const RE_G = R_EARTH, RM_G = R_MOON;
 
 export function propagate(x0: State, o: PropOptions): PropResult {
   const dyn = o.dyn ?? (defaultDyn ??= makeDyn({ kind: 'cr3bp' }));
@@ -80,6 +88,12 @@ export function propagate(x0: State, o: PropOptions): PropResult {
     // remaining time below the rounding of t (large model times, e.g. seconds in HFEM): done
     if (dir * (tFin - t) <= 1e-12 * Math.max(1, Math.abs(t))) break;
     if (h > hMax) h = hMax;
+    if (o.bodyGuard) {
+      const v = Math.hypot(f0[0], f0[1], f0[2]) || 1;
+      const dE = Math.hypot(y[0] + MU, y[1], y[2]) - RE_G, dM = Math.hypot(y[0] - 1 + MU, y[1], y[2]) - RM_G;
+      const cap = 0.5 * Math.min(Math.max(dE, 0.25 * RE_G), Math.max(dM, 0.25 * RM_G)) / v;
+      if (h > cap) h = cap;
+    }
     let last = false;
     if (dir * (t - tS) + h >= tEnd) { h = dir * (tFin - t); last = true; }
     const hs = dir * h;
@@ -120,6 +134,7 @@ export function propagate(x0: State, o: PropOptions): PropResult {
       const imp = dyn.impact(t, y);
       if (imp === 1) { push(ID.MC, t); status = 1; break; }
       if (imp === 2) { push(ID.EC, t); status = 2; break; }
+      if (o.rOut && Math.hypot(pos[0], pos[1]) > o.rOut) { push(ID_OUT, t); status = 5; break; }
       if (push(classify(pos[0], pos[1], Cj), t) && o.stop && o.stop(tokens)) { status = 3; break; }
       if (retKm > 0 && (!armed || Math.hypot(pos[0] + MU, pos[1], pos[2]) * 3.5e5 < retKm * 1.05)) {
         const rk = earthKm(t, y);

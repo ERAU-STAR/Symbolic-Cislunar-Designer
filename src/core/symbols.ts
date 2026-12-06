@@ -11,6 +11,8 @@ export const NAMES: Record<number, string> = {
   8: 'M_L', 9: 'M_T1', 10: 'M_T2', 11: 'M_C', 12: 'M_B1', 13: 'M_B2', 14: 'M_R',
 };
 export const ALL_IDS = Object.keys(NAMES).map(Number);
+/** not a region: "left the interaction region" (beyond R_OUT from the barycenter), used only by the flux statistics */
+export const ID_OUT = 15;
 
 /** coarse lunar alphabet used in the paper's section maps */
 export const COARSE: Record<number, string> = {

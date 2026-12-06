@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ORDER, ORDER_NAMES, activationMatrix, topological, empirical, reciprocalEdges, edgeKey, hTopCurve } from '../core/matrices';
 import { REGIME_COLORS, NAMES, ID, css } from '../core/symbols';
-import { libCs, fmtC, type Mode, type ProbLibrary } from '../core/flux';
+import { libCs, fmtC, OUT, outcomeName, type Mode, type ProbLibrary } from '../core/flux';
 import { LineChart, ExportButtons } from './LabCharts';
 
 function turbo(x: number) {
@@ -115,9 +115,9 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
   for (const r of rows0) for (const [k, p] of r.next) avg.set(k, (avg.get(k) ?? 0) + (r.flux / F) * p);
   const ci = ORDER.indexOf(cur);
   const parry = new Map<number, number>(ORDER.map((id, j) => [id, topo.P[ci][j]] as [number, number]).filter(([, p]) => p > 0));
-  const cols = ORDER.filter((k) => avg.has(k) || parry.has(k) || rows0.some((r) => r.next.has(k)));
+  const cols = [...ORDER, OUT].filter((k) => avg.has(k) || parry.has(k) || rows0.some((r) => r.next.has(k)));
   const rows: { label: string; m: Map<number, number>; sep?: boolean }[] = [
-    ...rows0.map((r) => ({ label: `from ${lab(NAMES[r.from])} (${(100 * r.flux / F).toFixed(0)}% of flux)`, m: r.next })),
+    ...rows0.map((r) => ({ label: `from ${r.from === OUT ? 'X* (in from r = 2.5)' : r.from === ID.EC ? 'E_C (Earth surface)' : r.from === ID.MC ? 'M_C (Moon surface)' : lab(NAMES[r.from])} (${(100 * r.flux / F).toFixed(0)}% of flux)`, m: r.next })),
     { label: 'all, flux-weighted (Fig. 11 row)', m: avg, sep: true },
     { label: 'Parry (any history)', m: parry },
   ];
@@ -131,7 +131,7 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
         <ExportButtons name={`memory_${NAMES[cur]}_C${fmtC(emp.C)}`} />
       </figcaption>
       <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="memory panel" style={{ maxWidth: w * 1.25 }}>
-        {cols.map((k, j) => <text key={k} x={ml + j * cw + cw / 2} y={14} textAnchor="middle" fontSize={10} fill="#334155">{`→${lab(NAMES[k])}`}</text>)}
+        {cols.map((k, j) => <text key={k} x={ml + j * cw + cw / 2} y={14} textAnchor="middle" fontSize={10} fill="#334155">{`→${lab(outcomeName(k, cur))}`}</text>)}
         {rows.map((r, i) => (
           <g key={r.label}>
             {r.sep && <line x1={4} x2={w - 4} y1={22 + i * rh - 1} y2={22 + i * rh - 1} stroke="#94a3b8" />}
@@ -140,7 +140,7 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
               const p = r.m.get(k) ?? 0;
               return (
                 <g key={k}>
-                  <rect x={ml + j * cw} y={22 + i * rh} width={cw - 2} height={rh - 2} fill={p > 0 ? turbo(p) : '#f8fafc'}><title>{`${r.label} → ${NAMES[k]}: ${(100 * p).toFixed(1)}%`}</title></rect>
+                  <rect x={ml + j * cw} y={22 + i * rh} width={cw - 2} height={rh - 2} fill={p > 0 ? turbo(p) : '#f8fafc'}><title>{`${r.label} → ${outcomeName(k, cur)}: ${(100 * p).toFixed(1)}%`}</title></rect>
                   {p >= 0.005 && <text x={ml + j * cw + cw / 2 - 1} y={22 + i * rh + 14} textAnchor="middle" fontSize={9} fill={p > 0.2 && p < 0.75 ? '#0f172a' : '#fff'}>{(100 * p).toFixed(0)}</text>}
                 </g>
               );
@@ -199,7 +199,8 @@ export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode
           cell={(i, j) => (topo.P[i][j] > 0 ? { fill: turbo(topo.P[i][j] / pmax) } : null)}
           tip={(i, j) => `${ORDER_NAMES[i]} → ${ORDER_NAMES[j]}: ${(100 * topo.P[i][j]).toFixed(1)}%`} />
         {show === 'emp' ? (
-          <Matrix title="Flux-weighted (CR3BP trajectories)" note={`each sample followed until it enters a new region${emp.unresolved > 0 ? ` · ${(100 * emp.unresolved).toFixed(3)}% left out (no new region in time)` : ''}`} legend="prob" exportName={`fig11_flux_${mode}_C${fmtC(C)}`}
+          <Matrix title="Flux-weighted (CR3BP trajectories)" note={`each sample followed until it enters a new region; column X*: escape beyond r = 2.5 from that exterior region (X_L*, X_T*, X_B*); E_C, M_C columns: impacts (E_C*, M_C*)${emp.unresolved > 0 ? ` · ${(100 * emp.unresolved).toFixed(3)}% left out (no new region in time)` : ''}`} legend="prob" exportName={`fig11_flux_${mode}_C${fmtC(C)}`}
+            extra={{ name: 'X*', cell: (i) => (emp.Pout[i] > 0 ? { fill: turbo(emp.Pout[i] / pmax) } : null), tip: (i) => `${ORDER_NAMES[i]} → ${ORDER_NAMES[i]}* (escape beyond r = 2.5): ${(100 * emp.Pout[i]).toFixed(1)}%` }}
             cell={(i, j) => (emp.P[i][j] > 0 ? { fill: turbo(emp.P[i][j] / pmax) } : null)}
             tip={(i, j) => `${ORDER_NAMES[i]} → ${ORDER_NAMES[j]}: ${(100 * emp.P[i][j]).toFixed(1)}%`} />
         ) : (

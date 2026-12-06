@@ -11,15 +11,39 @@
 //   spatial: (s, z) ~ v^2 |dr/ds|,   direction cosine-weighted on the hemisphere around the normal
 //
 // Transitions. Forward propagation from a sample until the next new region gives the next symbol k (a region, an
-// impact E_C / M_C, or STAY at the horizon); backward propagation until the previous new region gives h. The library
-// keeps the COUNTS of every run (see the library section): runs add up, and merging is idempotent.
+// impact E_C / M_C, leaving the interaction region (OUT), or STAY at the horizon); backward propagation until the
+// previous new region gives h. The library keeps the COUNTS of every run (see the library section): runs add up, and
+// merging is idempotent.
+//
+// Closed interaction region (since v2.1). The exterior regions are unbounded, so their flux has no natural limit.
+// The region is closed at the circle r = R_OUT = 2.5 about the barycenter (in the x-y plane; ~960 000 km, inside the
+// Earth's Hill sphere 3.9): a trajectory that leaves it ends with OUT, like an impact. Every place where trajectories
+// leave is also a place where they come in, with the same flux, so the inputs are sampled as edges too:
+//   OUT -> X_*            from the circle r = R_OUT inward,
+//   E_C -> E_T, E_B, E_R  from the Earth's surface (launches), M_C -> M_T1, M_T2, M_B1, M_B2 from the Moon's.
+// Section pieces are clipped to r <= R_OUT, and the Earth-L4 / L5 rays start at the Earth's surface. With all inputs
+// present, the flux into each region equals the flux out of it, so the weights w_i are the true arrival shares
+// (checked by fluxBalance). The body inputs are planar (in the spatial mode the bodies are not cylinders for the
+// dynamics, so they are not sampled there).
 import { propagate } from './cr3bp';
-import { edgePieces, sectionStateOn, type Piece } from './boundary';
-import { graphAt, NAMES, ID } from './symbols';
-import { regimeIndex, twoU } from './constants';
+import { edgePieces, sectionStateOn, type Piece, type Shape } from './boundary';
+import { graphAt, NAMES, ID, ID_OUT } from './symbols';
+import { regimeIndex, twoU, X_EARTH, X_MOON, R_EARTH, R_MOON } from './constants';
+import { classify } from './partition';
 
 export const STAY = 0; // next-symbol code: no new region before the horizon
 export const NONE = 0; // previous-symbol code: no earlier region within the horizon
+export const OUT = ID_OUT; // next / previous symbol: beyond R_OUT (left, or came from outside the interaction region)
+export const R_OUT = 2.5;
+/** source symbols of the input edges (they are not regions the sections lie between) */
+export const isInput = (src: number) => src === OUT || src === ID.EC || src === ID.MC;
+/** display name of a source / previous symbol: the escape code is X* (came in from beyond R_OUT), E_C / M_C are
+ *  the body surfaces */
+export const symName = (k: number) => (k === OUT ? 'X*' : k === STAY ? 'stay' : NAMES[k] ?? String(k));
+/** display name of an outcome after region `cur`. A star marks the end of the trajectory in that region: impacts
+ *  E_C*, M_C*, and escapes beyond R_OUT from the exterior region it is in, X_L*, X_T*, X_B* (X* without a region) */
+export const outcomeName = (k: number, cur?: number) =>
+  k === OUT ? (cur && NAMES[cur]?.startsWith('X_') ? `${NAMES[cur]}*` : 'X*') : k === ID.EC || k === ID.MC ? `${NAMES[k]}*` : symName(k);
 export type Mode = 'planar' | 'spatial';
 export const TU_DAYS = 2360592 / (2 * Math.PI) / 86400;
 
@@ -62,23 +86,81 @@ function zTop(x: number, y: number, C: number) {
   return a;
 }
 
+// ---------------------------------------------------------------- input boundaries (circle R_OUT, body surfaces)
+const circleShape = (id: string, label: string, cx: number, r: number): Shape => ({
+  id, label, unit: 'deg', s0: 0, s1: 360, step: 0.05, periodic: true,
+  pt: (s) => [cx + r * Math.cos(s * D2R), r * Math.sin(s * D2R)],
+  nrm: (s) => [Math.cos(s * D2R), Math.sin(s * D2R)], // outward
+});
+export const INPUT_SHAPES: Record<number, Shape> = {
+  [ID_OUT]: circleShape('r=R_out', 'ψ₁ on the circle r = R_OUT [deg]', 0, R_OUT),
+  [ID.EC]: circleShape('Earth surface', 'ψ₁ on the Earth surface [deg]', X_EARTH, R_EARTH),
+  [ID.MC]: circleShape('Moon surface', 'ψ₁ on the Moon surface [deg]', X_MOON, R_MOON),
+};
+/** pieces of an input boundary that enter `tgt` (OUT: inward from the circle; bodies: outward from the surface) */
+export function inputPieces(src: number, tgt: number, C: number): Piece[] {
+  const sh = INPUT_SHAPES[src]; if (!sh) return [];
+  const sign: 1 | -1 = src === OUT ? -1 : 1, d = 1e-6, n = Math.round((sh.s1 - sh.s0) / sh.step), out: Piece[] = [];
+  let start: number | null = null;
+  const flush = (end: number) => { if (start !== null && end - start > sh.step * 2) out.push({ shape: sh, s0: start, s1: end, sign }); start = null; };
+  for (let k = 0; k <= n; k++) {
+    const s = sh.s0 + k * sh.step, [x, y] = sh.pt(s), [nx, ny] = sh.nrm(s);
+    const on = k < n && twoU(x, y) > C && classify(x + sign * d * nx, y + sign * d * ny, C) === tgt;
+    if (!on) flush(s - sh.step); else if (start === null) start = s;
+  }
+  flush(sh.s1);
+  const first = out.find((p) => p.s0 <= sh.s0 + 1e-9), last = out.find((p) => p.s1 >= sh.s1 - 2 * sh.step);
+  if (first && last && first !== last) { first.s0 = last.s0 - 360; out.splice(out.indexOf(last), 1); }
+  return out;
+}
+
+/** distance of a point from the nearer body surface (negative inside) */
+const bodyDist = (x: number, y: number) => Math.min(Math.hypot(x - X_EARTH, y) - R_EARTH, Math.hypot(x - X_MOON, y) - R_MOON);
+/** the section pieces the flux statistics use: inputs, or the edge's pieces with every end that stops short of a body
+ *  (the scan step of edgePieces, 0.001, is a fifth of the Moon's radius) moved onto the body surface, and the
+ *  Earth rays from the surface: the strip next to a body has the highest speeds and the most impacts */
+export function fluxPieces(src: number, tgt: number, C: number): Piece[] {
+  if (isInput(src)) return inputPieces(src, tgt, C);
+  return edgePieces(src, tgt, C).map((p0) => {
+    const p = p0.shape.id.startsWith('ray') && p0.s0 <= p0.shape.s0 + p0.shape.step ? { ...p0, s0: R_EARTH } : { ...p0 };
+    const reach = 3 * p.shape.step * (speedOf(p, p.s0) || 1);
+    for (const end of ['s0', 's1'] as const) {
+      const s = p[end], dir = end === 's0' ? -1 : 1, [x, y] = p.shape.pt(s), d = bodyDist(x, y);
+      if (!(d > 0 && d < reach)) continue;
+      // bisection along the curve to the surface
+      let a = s, b = s + dir * 3 * p.shape.step;
+      if (bodyDist(...p.shape.pt(b)) > 0) continue;
+      for (let i = 0; i < 60; i++) { const m = 0.5 * (a + b); if (bodyDist(...p.shape.pt(m)) > 0) a = m; else b = m; }
+      p[end] = a;
+    }
+    return p;
+  });
+}
+const insideOut = (x: number, y: number) => Math.hypot(x, y) <= R_OUT;
+
 export function edgeSampler(src: number, tgt: number, C: number, mode: Mode = 'planar', zMaxUser = 0, nTab = 400): EdgeSampler {
-  const pieces = edgePieces(src, tgt, C);
+  const pieces = mode === 'spatial' && (src === ID.EC || src === ID.MC) ? [] : fluxPieces(src, tgt, C);
   // cells over s (and z): density g, cumulative table
   const cells: { ip: number; s: number; ds: number; z: number; dz: number }[] = [];
   const cum: number[] = [];
   let tot = 0, zMax = 0;
   const NZ = 40;
   if (mode === 'spatial') {
-    for (const pc of pieces) for (let s = pc.s0; s <= pc.s1; s += (pc.s1 - pc.s0) / 50) { const [x, y] = pc.shape.pt(s); zMax = Math.max(zMax, zTop(x, y, C)); }
+    for (const pc of pieces) for (let s = pc.s0; s <= pc.s1; s += (pc.s1 - pc.s0) / 50) { const [x, y] = pc.shape.pt(s); if (src === OUT || insideOut(x, y)) zMax = Math.max(zMax, zTop(x, y, C)); }
     if (zMaxUser > 0) zMax = Math.min(zMax, zMaxUser);
   }
   pieces.forEach((pc, ip) => {
     const n = Math.max(20, Math.round(nTab * (pc.s1 - pc.s0) / (pc.shape.s1 - pc.shape.s0)));
-    const ds = (pc.s1 - pc.s0) / n;
-    for (let i = 0; i < n; i++) {
-      const s = pc.s0 + (i + 0.5) * ds;
+    const base = (pc.s1 - pc.s0) / n;
+    // cells: uniform, but at most a quarter of the distance to the nearer body surface long, so that the speed
+    // (which grows towards a body) is resolved where impacts are likely; samples are uniform within a cell
+    for (let a = pc.s0; a < pc.s1 - 1e-12;) {
+      const [xa, ya] = pc.shape.pt(a), spa = speedOf(pc, a) || 1;
+      const dB = Math.min(Math.hypot(xa - X_EARTH, ya) - R_EARTH, Math.hypot(xa - X_MOON, ya) - R_MOON);
+      const ds = Math.min(base, pc.s1 - a, Math.max(0.25 * dB, 0.02 * R_MOON) / spa);
+      const s = a + 0.5 * ds; a += ds;
       const [x0, y0] = pc.shape.pt(s), sp = speedOf(pc, s);
+      if (src !== OUT && !insideOut(x0, y0)) continue; // beyond R_OUT: not part of the closed region
       if (mode === 'planar') {
         const v2 = twoU(x0, y0) - C;
         tot += v2 > 0 ? Math.sqrt(v2) * sp * ds : 0;
@@ -143,16 +225,34 @@ export function edgeStats(sm: EdgeSampler, N: number, o: StatsOpts): EdgeStats {
   const base = o.seed + 1000003 * (o.chunk ?? 0) + 7777777 * (o.run ?? 0) + (sm.mode === 'spatial' ? 99991 : 0);
   const u = rng(base ^ (sm.src * 7919 + sm.tgt * 104729 + Math.round(sm.C * 1e6)));
   const st: EdgeStats = { src: sm.src, tgt: sm.tgt, C: sm.C, mode: sm.mode, flux: sm.flux, n: 0, bad: 0, next: {}, prevNext: {}, tSum: 0, tCnt: 0 };
+  // tokens from the section: [src, tgt, k] for an edge; [tgt, k] from outside (the start point beyond R_OUT is
+  // classified as the exterior region it continues); [E_C | M_C, tgt, k] from a body surface
+  const off = sm.src === OUT ? 1 : 0;
   for (let i = 0; i < N; i++) {
     const smp = sm.sample(u);
     if (!smp) { st.bad++; continue; }
     const x0 = stateOf(smp, sm.C)!;
-    const f = propagate(x0, { tEnd: o.horizonTU, C: sm.C, stop: (t) => t.length >= 3 }); // [src, tgt, k]
-    if (f.tokens.length < 2 || f.tokens[0] !== sm.src || f.tokens[1] !== sm.tgt) { st.bad++; continue; }
-    const k = f.tokens.length >= 3 ? f.tokens[2] : STAY; // impacts arrive as E_C / M_C tokens
-    if (f.tokens.length >= 3) { st.tSum += f.times[2]; st.tCnt++; }
-    const b = propagate(x0, { tEnd: o.horizonTU, C: sm.C, dir: -1, stop: (t) => t.length >= 2 }); // [src, h]
-    const h = b.tokens.length >= 2 ? b.tokens[1] : NONE;
+    const f = propagate(x0, { tEnd: o.horizonTU, C: sm.C, rOut: R_OUT, bodyGuard: true, stop: (t) => t.length >= 3 - off });
+    let k: number = STAY, tk = NaN;
+    if (sm.src === ID.EC || sm.src === ID.MC) {
+      // from a body surface: the start point is inside the body and the first step can carry the state through a
+      // thin corner of the target region (e.g. M_T1 next to x = x_Moon) without a sample in it; the sample is in
+      // the target by construction, so the next symbol is the first one after the body that is not the target
+      if (f.tokens[0] !== sm.src) { st.bad++; continue; }
+      const q = f.tokens[1] === sm.tgt ? 2 : 1;
+      if (f.tokens.length > q) { k = f.tokens[q]; tk = f.times[q]; }
+      else if (f.status === 1 || f.status === 2 || f.status === 5) { k = f.status === 1 ? ID.MC : f.status === 2 ? ID.EC : OUT; tk = f.tEnd; }
+    } else {
+      if (f.tokens.length < 2 - off || f.tokens[1 - off] !== sm.tgt || (!off && f.tokens[0] !== sm.src)) { st.bad++; continue; }
+      const kk = 2 - off; // impacts arrive as E_C / M_C, escapes as OUT
+      if (f.tokens.length > kk) { k = f.tokens[kk]; tk = f.times[kk]; }
+    }
+    if (k !== STAY) { st.tSum += tk; st.tCnt++; }
+    let h = sm.src;
+    if (!isInput(sm.src)) {
+      const b = propagate(x0, { tEnd: o.horizonTU, C: sm.C, dir: -1, rOut: R_OUT, bodyGuard: true, stop: (t) => t.length >= 2 }); // [src, h]
+      h = b.tokens.length >= 2 ? b.tokens[1] : NONE;
+    }
     st.n++;
     st.next[k] = (st.next[k] ?? 0) + 1;
     const key = `${h},${k}`;
@@ -197,10 +297,12 @@ export interface LibEntry {
   // propagation limit ("stay") are counted in `unresolved` and left out of n, next and prevNext.
   n: number; next: Record<number, number>; prevNext: Record<string, number>; tSum: number; tCnt: number; unresolved: number;
 }
-export interface ProbLibrary { version: 3; model: 'cr3bp'; horizonTU: number; entries: LibEntry[] }
+// Format 4 (v2.1): the interaction region is closed at R_OUT (escape outcome OUT, input edges). Files of formats 1–3
+// were computed with the open exterior and cannot be mixed with it, so they are refused.
+export interface ProbLibrary { version: 4; model: 'cr3bp'; rOut: number; horizonTU: number; entries: LibEntry[] }
 
 /** horizonTU: the largest propagation limit used (informational; samples that hit their limit are left out) */
-export const emptyLibrary = (horizonTU: number): ProbLibrary => ({ version: 3, model: 'cr3bp', horizonTU, entries: [] });
+export const emptyLibrary = (horizonTU: number): ProbLibrary => ({ version: 4, model: 'cr3bp', rOut: R_OUT, horizonTU, entries: [] });
 const keyOf = (e: { mode: Mode; C: number; src: number; tgt: number }) => `${e.mode}|${e.C.toFixed(6)}|${e.src}|${e.tgt}`;
 export const entryKey = keyOf;
 
@@ -292,30 +394,17 @@ export function libraryDelta(lib: ProbLibrary, base: ProbLibrary | null): ProbLi
 
 /** file form: runs only (totals are recomputed on reading) */
 export function serializeLibrary(lib: ProbLibrary): string {
-  return JSON.stringify({ version: 3, model: 'cr3bp', horizonTU: lib.horizonTU, entries: lib.entries.map((e) => ({ mode: e.mode, C: e.C, src: e.src, tgt: e.tgt, flux: e.flux, runs: e.runs })) });
+  return JSON.stringify({ version: 4, model: 'cr3bp', rOut: R_OUT, horizonTU: lib.horizonTU, entries: lib.entries.map((e) => ({ mode: e.mode, C: e.C, src: e.src, tgt: e.tgt, flux: e.flux, runs: e.runs })) });
 }
 
-/** read a library file: v3, v2 (counts; the default first run gets the id "s1r0"), or v1 (probabilities) */
+/** read a library file (format 4); older formats (open exterior region) are refused */
 export function parseLibrary(j: unknown): ProbLibrary {
-  const o = j as { version?: number; horizonTU?: number; entries?: unknown[] };
+  const o = j as { version?: number; rOut?: number; horizonTU?: number; entries?: unknown[] };
   if (!o || !Array.isArray(o.entries)) throw new Error('not an edge-probability file');
-  const lib = emptyLibrary(o.horizonTU ?? 20);
-  if (o.version === 3) {
-    for (const e of o.entries as { mode: Mode; C: number; src: number; tgt: number; flux: number; runs: Run[] }[]) for (const r of e.runs) putRun(lib, e, r);
-    return lib;
-  }
-  if (o.version === 2) {
-    for (const e of o.entries as { mode: Mode; C: number; src: number; tgt: number; flux: number; n: number; runs: number; next: Record<number, number>; prevNext: Record<string, number>; tSum: number; tCnt: number }[]) {
-      const id = e.runs <= 1 ? 's1r0' : `s1r0-${e.runs - 1}`; // v2 runs 0..k-1 with seed 1 (the Lab default)
-      putRun(lib, e, { id, n: e.n, next: e.next, prevNext: e.prevNext ?? {}, tSum: e.tSum ?? 0, tCnt: e.tCnt ?? 0 });
-    }
-    return lib;
-  }
-  for (const e0 of o.entries as { C: number; src: number; tgt: number; flux: number; n: number; next: Record<number, number> }[]) {
-    const next: Record<number, number> = {};
-    for (const [k, p] of Object.entries(e0.next)) next[+k] = Math.round(p * e0.n);
-    putRun(lib, { mode: 'planar', C: e0.C, src: e0.src, tgt: e0.tgt, flux: e0.flux }, { id: 's1r0', n: e0.n, next, prevNext: {}, tSum: 0, tCnt: 0 });
-  }
+  if (o.version !== 4) throw new Error(`format ${o.version ?? 1} was computed before v2.1 with the open exterior region (no R_OUT); recompute it`);
+  if (o.rOut !== R_OUT) throw new Error(`computed with R_OUT = ${o.rOut}, this version uses ${R_OUT}`);
+  const lib = emptyLibrary(o.horizonTU ?? 500);
+  for (const e of o.entries as { mode: Mode; C: number; src: number; tgt: number; flux: number; runs: Run[] }[]) for (const r of e.runs) putRun(lib, e, r);
   return lib;
 }
 
@@ -372,17 +461,16 @@ export interface EdgeRow {
   mode: Mode; C: number; src: string; tgt: string; flux: number; n: number; runs: number; next: string;
   count: number; P: number; ci95: number; Pparry: number; inGraph: boolean; tNextDays: number;
 }
-const nameOf = (k: number) => (k === STAY ? 'stay' : NAMES[k]);
 
 /** one row per next symbol of a library entry */
 export function rowsOf(e: LibEntry, parry: Parry): EdgeRow[] {
   const g = graphAt(parry.regime);
   return Object.entries(e.next).sort((a, b) => b[1] - a[1]).map(([k, c]) => {
     const kk = +k, P = c / e.n;
-    const terminal = kk === ID.EC || kk === ID.MC || kk === STAY;
+    const terminal = kk === ID.EC || kk === ID.MC || kk === STAY || kk === OUT;
     return {
-      mode: e.mode, C: e.C, src: NAMES[e.src], tgt: NAMES[e.tgt], flux: e.flux, n: e.n, runs: e.runs.length, next: nameOf(kk), count: c, P,
-      ci95: 1.96 * Math.sqrt(P * (1 - P) / e.n), Pparry: kk === STAY ? NaN : parry.P(e.tgt, kk),
+      mode: e.mode, C: e.C, src: symName(e.src), tgt: NAMES[e.tgt], flux: e.flux, n: e.n, runs: e.runs.length, next: outcomeName(kk, e.tgt), count: c, P,
+      ci95: 1.96 * Math.sqrt(P * (1 - P) / e.n), Pparry: kk === STAY || kk === OUT ? NaN : parry.P(e.tgt, kk),
       inGraph: terminal || !!g.adj.get(e.tgt)?.has(kk), tNextDays: e.tCnt ? (e.tSum / e.tCnt) * TU_DAYS : NaN,
     };
   });
@@ -407,21 +495,49 @@ export function entropies(e: LibEntry, parry: Parry) {
 export function summaryRow(e: LibEntry, parry: Parry) {
   const r = rowsOf(e, parry), h = entropies(e, parry);
   return {
-    mode: e.mode, C: e.C, src: NAMES[e.src], tgt: NAMES[e.tgt], flux: e.flux, n: e.n, runs: e.runs.length,
+    mode: e.mode, C: e.C, src: symName(e.src), tgt: NAMES[e.tgt], flux: e.flux, n: e.n, runs: e.runs.length,
     H1_bits: h.H1, H2_bits: h.H2, memory_bits: h.memoryBits, KL_parry_bits: h.klParry,
-    P_back: r.find((x) => x.next === NAMES[e.src])?.P ?? 0, P_offgraph: r.filter((x) => !x.inGraph).reduce((s, x) => s + x.P, 0),
+    P_back: isInput(e.src) ? 0 : r.find((x) => x.next === NAMES[e.src])?.P ?? 0, P_offgraph: r.filter((x) => !x.inGraph).reduce((s, x) => s + x.P, 0),
     tNext_days: e.tCnt ? (e.tSum / e.tCnt) * TU_DAYS : NaN,
   };
 }
 
-/** directed edges with an accessible section at C (no impact regions) */
-export function edgesAt(C: number): [number, number][] {
+/** directed edges with an accessible section at C, then the input edges (OUT -> X_*, E_C / M_C -> neighbours) */
+export function edgesAt(C: number, mode: Mode = 'planar'): [number, number][] {
   const g = graphAt(regimeIndex(C)), out: [number, number][] = [];
   for (const e of g.edges) for (const [a, b] of [[e.a, e.b], [e.b, e.a]]) {
     if (a === ID.EC || a === ID.MC || b === ID.EC || b === ID.MC) continue;
     if (edgePieces(a, b, C).length) out.push([a, b]);
   }
+  const inputs: [number, number[]][] = [[OUT, [ID.XL, ID.XT, ID.XB]]];
+  if (mode === 'planar') inputs.push([ID.EC, [ID.ET, ID.EB, ID.ER]], [ID.MC, [ID.MT1, ID.MT2, ID.MB1, ID.MB2]]);
+  for (const [a, ts] of inputs) for (const b of ts) if (inputPieces(a, b, C).length) out.push([a, b]);
   return out;
+}
+
+/** Flux balance at one C (closed region): for every region j and outcome k, the flux carried from the entries of j
+ *  to k, T(j->k) = sum_i F(i->j) P(k | i->j), against the flux measured on the boundary j -> k (for k = OUT / E_C /
+ *  M_C: the input edge k -> j, whose flux is the same by symmetry of the measure). They agree when the weights are
+ *  the true arrival shares; rel = T / F - 1. */
+export function fluxBalance(list: LibEntry[]) {
+  const T = new Map<string, number>(), Fgeo = new Map<string, number>(), Fin = new Map<number, number>();
+  for (const e of list) {
+    Fin.set(e.tgt, (Fin.get(e.tgt) ?? 0) + e.flux);
+    if (isInput(e.src)) Fgeo.set(`${e.tgt},${e.src}`, (Fgeo.get(`${e.tgt},${e.src}`) ?? 0) + e.flux);
+    else Fgeo.set(`${e.src},${e.tgt}`, (Fgeo.get(`${e.src},${e.tgt}`) ?? 0) + e.flux);
+    for (const [k, c] of Object.entries(e.next)) { const key = `${e.tgt},${k}`; T.set(key, (T.get(key) ?? 0) + e.flux * c / e.n); }
+  }
+  const keys = [...new Set([...T.keys(), ...Fgeo.keys()])];
+  const rows = keys.map((key) => {
+    const [j, k] = key.split(',').map(Number), t = T.get(key) ?? 0, f = Fgeo.get(key) ?? 0;
+    // binomial standard error of the transported flux from the samples of the entry edges of j (p from (c + 1) / (n + 2),
+    // so that outcomes seen once or never still get an honest error)
+    let v = 0;
+    for (const e of list) if (e.tgt === j) { const p = ((e.next[k] ?? 0) + 1) / (e.n + 2); v += (e.flux ** 2) * p * (1 - p) / e.n; }
+    return { from: NAMES[j], to: outcomeName(k, j), transported: t, boundary: f, rel: f > 0 ? t / f - 1 : NaN, sigma: f > 0 ? Math.sqrt(v) / f : NaN };
+  }).sort((a, b) => b.boundary - a.boundary);
+  const inSum = [...Fin.values()].reduce((a, b) => a + b, 0);
+  return { rows, inflow: Object.fromEntries([...Fin].map(([j, f]) => [NAMES[j], f])), totalFlux: inSum };
 }
 
 /** rows -> CSV text (numbers to 6 significant digits) */

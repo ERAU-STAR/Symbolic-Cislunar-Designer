@@ -5,7 +5,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   edgeSampler, edgeStats, mergeStats, CHUNK, parryAt, edgesAt, rowsOf, summaryRow, toCSV, addRun, nextRunId, newRunId, runSeed,
-  emptyLibrary, parseLibrary, mergeLibraries, fmtC, libraryDelta, serializeLibrary, libraryStats, libCs, findEntry, type EdgeStats, type Mode, type ProbLibrary,
+  emptyLibrary, parseLibrary, symName, fluxBalance, mergeLibraries, fmtC, libraryDelta, serializeLibrary, libraryStats, libCs, findEntry, type EdgeStats, type Mode, type ProbLibrary,
 } from '../core/flux';
 import { aasCSVRows } from '../core/matrices';
 import { NAMES } from '../core/symbols';
@@ -51,7 +51,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
     try {
       for (let ic = 0; ic < Cs.length; ic++) {
         const c = Cs[ic];
-        const edges = edgesAt(c).filter(([a, b]) => !(skipDone && findEntry(out, mode, c, a, b)));
+        const edges = edgesAt(c, mode).filter(([a, b]) => !(skipDone && findEntry(out, mode, c, a, b)));
         if (!edges.length) continue;
         for (let ie = 0; ie < edges.length; ie++) {
           const [a, b] = edges[ie];
@@ -63,7 +63,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
             if (stop.current) { setBusy('stopped (finished C values are saved)'); return; }
             const part = edgeStats(sm, Math.min(CHUNK, samples - done), { horizonTU: horizon, seed, chunk: ch, run });
             st = st ? mergeStats(st, part) : part;
-            setBusy(`${mode} · C ${ic + 1}/${Cs.length} = ${fmtC(c)} · edge ${ie + 1}/${edges.length} ${NAMES[a]} → ${NAMES[b]} · ${Math.min(done + CHUNK, samples)}/${samples}`);
+            setBusy(`${mode} · C ${ic + 1}/${Cs.length} = ${fmtC(c)} · edge ${ie + 1}/${edges.length} ${symName(a)} → ${NAMES[b]} · ${Math.min(done + CHUNK, samples)}/${samples}`);
             await tick();
           }
           if (st && st.n) addRun(out, st, runId);
@@ -151,6 +151,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
         <div className="row wrap">
           <button disabled={!nModeEdges} onClick={() => save(`edges_${mode}.csv`, toCSV(lib!.entries.filter((e) => e.mode === mode).flatMap((e) => rowsOf(e, parryAt(e.C))) as unknown as Record<string, unknown>[]), 'text/csv')}>edges</button>
           <button disabled={!nModeEdges} onClick={() => save(`edge_summary_${mode}.csv`, toCSV(lib!.entries.filter((e) => e.mode === mode).map((e) => summaryRow(e, parryAt(e.C)))), 'text/csv')}>edge summary</button>
+          <button disabled={!nModeEdges} title="for every region and outcome: the flux carried from its entries against the flux measured on that boundary (they agree when the region is closed and the weights are right)" onClick={() => save(`flux_balance_${mode}.csv`, toCSV(Cs.flatMap((c) => fluxBalance(lib!.entries.filter((e) => e.mode === mode && e.C === c)).rows.map((r) => ({ C: c, ...r })))), 'text/csv')}>flux balance</button>
           <button disabled={!nModeEdges} onClick={() => save(`aas_figures_${mode}.csv`, toCSV(aasCSVRows(Cs.map((c) => ({ C: c, list: lib!.entries.filter((e) => e.mode === mode && e.C === c) })))), 'text/csv')}>AAS figures</button>
         </div>
       </div>

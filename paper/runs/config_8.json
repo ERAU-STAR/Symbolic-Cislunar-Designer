@@ -1,5 +1,5 @@
 {
-  "_help": "Part of the v2 library: 0.001 grid 3.25-2.95, 0.0001 within +-0.002 of every graph threshold, and 3.1666. Run all parts with paper\\\\runs\\\\run_all.bat, then paper\\\\runs\\\\merge.bat.",
+  "_help": "Part of the v2.1 library (closed region R_OUT = 2.5): 0.001 grid 3.25-2.95, 0.0001 within +-0.002 of every graph threshold, and 3.1666. Run all parts with paper\\\\runs\\\\run_all.bat, then paper\\\\runs\\\\merge.bat.",
   "C": [
     3.243,
     3.235,

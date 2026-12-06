@@ -8,7 +8,7 @@
 // sensitivities are those of the graph without E_C, M_C. Without sinks: the paper's reciprocal graph.
 //
 // Measure (ours): P_ij = flux-weighted probability that the next distinct region after being in i is j (impacts =
-// columns E_C, M_C). Each sample is followed until it enters a new region; the very rare samples that do not within the
+// columns E_C, M_C; leaving the interaction region r > R_OUT = Pout_i, see flux.ts). Each sample is followed until it enters a new region; the very rare samples that do not within the
 // propagation limit are left out (reported as `unresolved`). Rows sum to 1 over all outcomes, so the full matrix
 // has eigenvalue 1 and log2(1) = 0: the entropy is instead the entropy RATE under the flux (invariant) measure,
 //   h_mu = - sum_i w_i sum_j P_ij log2 P_ij,   w_i = flux into i / total flux          [bits per transition]
@@ -21,7 +21,7 @@
 // Markov measure) the previous symbol never matters.
 import { EDGES_BY_REGIME, NODE_REGIME, NAMES, ID } from './symbols';
 import { regimeIndex } from './constants';
-import { vertexProbs, type LibEntry } from './flux';
+import { vertexProbs, OUT, type LibEntry } from './flux';
 
 /** symbol order of the paper (Eq. 27) */
 export const ORDER: number[] = [ID.XL, ID.XT, ID.XB, ID.ET, ID.EB, ID.ER, ID.EC, ID.ML, ID.MT1, ID.MT2, ID.MB1, ID.MB2, ID.MR, ID.MC];
@@ -121,12 +121,14 @@ export const edgeKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${
 export interface Emp {
   C: number;
   P: number[][]; // 14 x 14, row = current region (flux-weighted over entry edges), col = next distinct region
+  Pout: number[]; // probability of leaving the interaction region (r > R_OUT) next, per row; P + Pout sums to 1
   unresolved: number; // share of samples (flux-weighted) left out because they entered no new region in time
   w: number[]; // flux weight of each row
   hBits: number; // entropy rate under the flux measure [bits per transition]
   branches: number; // 2^hBits, effective number of branches per transition (counterpart of lambda)
   contrib: Map<string, number>; // entropy contribution per reciprocal edge [bits per transition]
-  hTerminal: number; // contribution of impacts
+  hTerminal: number; // contribution of impacts and of leaving (r > R_OUT)
+  hOut: number; // contribution of leaving alone
   hMemBits: number; // entropy rate with one symbol of memory: sum_e (F_e / F) H(P(. | e)), e = edge prev -> current
   byEdge: Map<number, { from: number; flux: number; next: Map<number, number> }[]>; // current region -> entry edges
 }
@@ -136,15 +138,16 @@ export function empirical(list: LibEntry[], C: number): Emp {
   const VP = vertexProbs(list), Fin = new Map<number, number>();
   for (const e of list) Fin.set(e.tgt, (Fin.get(e.tgt) ?? 0) + e.flux);
   const F = [...Fin.values()].reduce((a, b) => a + b, 0);
-  const P = Array.from({ length: 14 }, () => new Array<number>(14).fill(0)), w = new Array<number>(14).fill(0);
+  const P = Array.from({ length: 14 }, () => new Array<number>(14).fill(0)), w = new Array<number>(14).fill(0), Pout = new Array<number>(14).fill(0);
   const term = (p: number) => (p > 0 ? -p * Math.log2(p) : 0);
-  let h = 0, hT = 0;
+  let h = 0, hT = 0, hO = 0;
   for (const [j, m] of VP) {
     const i = POS.get(j)!;
     w[i] = (Fin.get(j) ?? 0) / F;
     for (const [k, p] of m) {
-      P[i][POS.get(k)!] = p;
       h += w[i] * term(p);
+      if (k === OUT) { Pout[i] = p; hT += w[i] * term(p); hO += w[i] * term(p); continue; }
+      P[i][POS.get(k)!] = p;
       if (SINK.has(k)) hT += w[i] * term(p);
     }
   }
@@ -163,7 +166,7 @@ export function empirical(list: LibEntry[], C: number): Emp {
     (byEdge.get(e.tgt) ?? byEdge.set(e.tgt, []).get(e.tgt)!).push({ from: e.src, flux: e.flux, next });
   }
   const unresolved = list.reduce((a, e) => a + (e.flux / F) * (e.unresolved / (e.n + e.unresolved || 1)), 0);
-  return { C, P, unresolved, w, hBits: h, branches: 2 ** h, contrib, hTerminal: hT, hMemBits: hm, byEdge };
+  return { C, P, Pout, unresolved, w, hBits: h, branches: 2 ** h, contrib, hTerminal: hT, hOut: hO, hMemBits: hm, byEdge };
 }
 
 /** one CSV row per C: graph and flux-weighted entropies, lambda and effective branches, edge contributions */
@@ -172,7 +175,9 @@ export function aasCSVRows(entriesByC: { C: number; list: LibEntry[] }[]) {
     const t0 = topological(C, false), t1 = topological(C, true), e = empirical(list, C);
     return {
       C, regime: t0.regime, h_top_bits: t0.hBits, lambda: t0.lambda, h_top_sinks_bits: t1.hBits, lambda_sinks: t1.lambda,
-      h_flux_bits: e.hBits, branches: e.branches, h_flux_memory_bits: e.hMemBits, branches_memory: 2 ** e.hMemBits, h_impact_bits: e.hTerminal, unresolved_share: e.unresolved,
+      h_flux_bits: e.hBits, branches: e.branches, h_flux_memory_bits: e.hMemBits, branches_memory: 2 ** e.hMemBits, h_terminal_bits: e.hTerminal, h_out_bits: e.hOut, unresolved_share: e.unresolved,
+      ...Object.fromEntries(e.w.map((v, i) => [`w_${ORDER_NAMES[i]}`, v]).filter(([, v]) => (v as number) > 0)),
+      ...Object.fromEntries(e.Pout.map((v, i) => [`P_out_${ORDER_NAMES[i]}`, v]).filter(([, v]) => (v as number) > 0)),
       ...Object.fromEntries([...e.contrib].map(([k, v]) => { const [a, b] = k.split('-').map(Number); return [`c_flux_${NAMES[a]}-${NAMES[b]}`, v]; })),
       ...Object.fromEntries([...t1.contrib].map(([k, v]) => { const [a, b] = k.split('-').map(Number); return [`c_parry_sinks_${NAMES[a]}-${NAMES[b]}`, v]; })),
     };

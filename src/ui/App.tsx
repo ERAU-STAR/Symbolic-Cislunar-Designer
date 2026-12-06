@@ -25,7 +25,7 @@ import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
 import { LabScreen } from './LabScreen';
-import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, libraryDelta, fmtC, STAY, type Mode, type ProbLibrary } from '../core/flux';
+import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, libraryDelta, fmtC, STAY, OUT, type Mode, type ProbLibrary } from '../core/flux';
 import { cacheGet } from '../core/cache';
 import type { ArrowProbs } from './GraphView';
 import { APP_VERSION, decodeStored, type PackedMap } from '../core/record';
@@ -74,7 +74,7 @@ export function App() {
   // on this computer. Only the runs computed here are saved (IndexedDB), so a new shipped file replaces the old one
   // completely. (Up to v2.0.0 the merged library was saved, under 'flux:library:v3'; those saves are not read, so data
   // from an older shipped file cannot come back.) The graph overlay uses the screen's planar / out-of-plane choice.
-  const LIB_KEY = 'flux:library:v4-local';
+  const LIB_KEY = 'flux:library:v5-local'; // v2.1: format 4 (closed region); older saves are not read
   const [probLib, setProbLibState] = useState<ProbLibrary | null>(null);
   const [shippedLib, setShippedLib] = useState<ProbLibrary | null>(null);
   const shippedRef = useRef<ProbLibrary | null>(null);
@@ -88,7 +88,7 @@ export function App() {
       try { const r = await fetch(`${import.meta.env.BASE_URL}edge_prob_all.json`, { cache: 'no-cache' }); if (r.ok) shipped = parseLibrary(await r.json()); } catch { /* none shipped */ }
       try { const saved = await cacheGet<string | null>(LIB_KEY); if (saved) local = parseLibrary(JSON.parse(saved)); } catch { /* unreadable save */ }
       shippedRef.current = shipped;
-      cachePut('flux:library:v3', null); cachePut('flux:library:v2', null); // old saves of the merged library
+      for (const k of ['flux:library:v4-local', 'flux:library:v3', 'flux:library:v2']) cachePut(k, null); // older saves
       setShippedLib(shipped);
       // always a copy: the screen adds runs to this object, the shipped one stays untouched
       const lib = shipped ? mergeLibraries(shipped, local ?? emptyLibrary(shipped.horizonTU)) : local;
@@ -102,10 +102,10 @@ export function App() {
     if (word.length >= 2) {
       const i = word[word.length - 2], j = word[word.length - 1], m = edgeProbs(near.list, i, j);
       if (!m) return { mode: 'edge', P: new Map(), terminal: `${tag}: no data for ${NAMES[i]} → ${NAMES[j]}` };
-      const term = [...m].filter(([k]) => k === STAY || k === ID.EC || k === ID.MC).map(([k, p]) => `${k === STAY ? 'stays' : NAMES[k] + '*'} ${(100 * p).toFixed(1)}%`);
+      const term = [...m].filter(([k]) => k === STAY || k === OUT || k === ID.EC || k === ID.MC).map(([k, p]) => `${k === STAY ? 'stays' : k === OUT ? `${NAMES[j]}* (leaves r > 2.5)` : NAMES[k] + '*'} ${(100 * p).toFixed(1)}%`);
       return { mode: 'edge', P: new Map([[j, m]]), terminal: `${tag}, given ${NAMES[i]} → ${NAMES[j]}${term.length ? ' · ' + term.join(' · ') : ''}` };
     }
-    return { mode: 'vertex', P: vertexProbs(near.list), terminal: `${tag} · P(next | current region), flux-weighted` };
+    return { mode: 'vertex', P: vertexProbs(near.list), terminal: `${tag} · P(next | current region), flux-weighted · the rest of a row: impacts (E_C*, M_C*) and escapes beyond r = 2.5 (X*)` };
   }, [showProbs, near, word, labMode]);
   const allowed = useMemo(() => {
     // E_C / M_C are cylinders of the body radius: in the plane entering them is an impact (E_C* / M_C*), but an
