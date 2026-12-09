@@ -5,7 +5,7 @@ import { TSTAR_DAYS } from '../core/constants';
 import { NAMES } from '../core/symbols';
 import { cacheClear } from '../core/cache';
 import { buildLegend, OTHER, hatchCells, swatchBg, type Mode, type Scheme } from './palette';
-import { classWord, wordNames as names2 } from '../core/words';
+import { classWord, wordNames as names2, dotted, dotWord } from '../core/words';
 import { Sym, ColorBar, type Color } from './widgets';
 import { wordNames } from '../core/words';
 import { buildModel, ovKey, type PhaseOverride } from '../core/modelSetup';
@@ -309,7 +309,8 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       return { ok: true as const, s0, x: P.map((q) => q[0]), y: P.map((q) => q[1]), names: D.names, m, mb, full, doneDays: fullF ? D.t[Lf - 1] * TSTAR_DAYS : null, status: r.status };
     });
   }, [points, dyn, sopt, C, horizonDays, retKm, coarse, user, userB, anySrc, piece, trajAll, axes, Lf, Lb]);
-  const ptWord = (t: (typeof ptTraj)[number]) => (!t.ok ? '' : t.full ? t.names.slice(0, Lf).join(' → ') : `${t.names.slice(0, Math.min(t.names.length, t.m + 1)).join(' → ')}${t.names.length > t.m + 1 ? ' …' : ''}`);
+  // forward word from the section (src tgt ...): the dot before tgt, x_0
+  const ptWord = (t: (typeof ptTraj)[number]) => (!t.ok ? '' : t.full ? dotted(t.names.slice(0, Lf), 1) : `${dotted(t.names.slice(0, Math.min(t.names.length, t.m + 1)), 1)}${t.names.length > t.m + 1 ? ' …' : ''}`);
   /** three points inside the region that realizes the word: columns at 1/6, 1/2 and 5/6 of its psi1 extent, in each
    *  the middle of the cells whose neighbors (+-2 cells) also realize it (fewer neighbors if the region is thin) */
   const autoPoints = () => {
@@ -350,7 +351,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     const w = state.p.win, per = piece?.shape.periodic ? [0, -360, 360] : [0];
     const parts = anySrc && axes === 'spsi' ? join!.parts : [];
     const dividers = parts.slice(0, -1).flatMap((q, k) => per.map((d) => (q.s1 + parts[k + 1].s0) / 2 + d));
-    const labels = parts.flatMap((q) => per.map((d) => ({ u0: q.s0 + d, u1: q.s1 + d, label: `${NAMES[q.src]} → ${NAMES[tgt]}` })));
+    const labels = parts.flatMap((q) => per.map((d) => ({ u0: q.s0 + d, u1: q.s1 + d, label: `${NAMES[q.src]} . ${NAMES[tgt]}` })));
     // "every class its own color": a legend without "Other" for the figure only
     const lgF = st.allClasses && mode === 'classes' ? (() => { const c = countsOf([state]); return buildLegend([...c.keys()], c, mode, coarse, user, userB, { maxClasses: 1e6, depth, highlight: null, scheme, anySrc, srcAlias }); })() : legend;
     const P = panelOf(state, lgF, { dividers, parts: labels, marks: axes === 'spsi' ? marks.map((m) => ({ u: m.u, v: m.v })) : [], pick: pick && axes === 'spsi' ? { u: pick.psi1, v: pick.psi2 } : null,
@@ -365,10 +366,10 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
     if (!ok.length) return null;
     const wide = st.widthMm >= 150, half = wide ? (st.widthMm - 4) / 2 : st.widthMm;
     const A = figBuild({ ...st, widthMm: half }); if (!A) return null;
-    const req = wordNames(user, coarse).join(' → ');
+    const past = Lb ? wordNames(userB, coarse).slice(1).reverse() : [], req = dotted([...past, ...wordNames(user, coarse)], past.length + 1);
     const B = trajFigure({ C, x: ok[0].t.x, y: ok[0].t.y, start: 0, noExtraLegend: true,
       extra: ok.map(({ t, q }) => ({ x: t.x, y: t.y, color: PCOL[q], label: `point ${q + 1}`, num: String(q + 1) })),
-      notes: [{ text: `required: ${req}${Lb ? ` (past: ${wordNames(userB, coarse).slice(1).reverse().join(' → ')})` : ''}`, color: '#000' },
+      notes: [{ text: `required: ${req}`, color: '#000' },
         ...ok.map(({ t, q }) => ({ text: `${ptWord(t)}${t.doneDays != null ? `  (${t.full ? 'complete' : 'forward part'} at ${t.doneDays.toFixed(1)} d)` : ''}`, color: PCOL[q], num: String(q + 1) }))] },
     { ...st, widthMm: half, legend: 'none' }, NAMES);
     const gap = 4 * PT_PER_MM;
@@ -461,7 +462,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
       for (const pt of ps) for (const k of per) {
         const a = Math.max(w.p1a, pt.s0 + k), b = Math.min(w.p1b, pt.s1 + k);
         if (b - a < 0.08 * (w.p1b - w.p1a)) continue;
-        const lab = `${NAMES[pt.src]} → ${NAMES[tgt]}`;
+        const lab = `${NAMES[pt.src]} . ${NAMES[tgt]}`;
         const x = (X(a) + X(b)) / 2, y = M.t + 16;
         g.save(); g.font = '600 12px system-ui';
         const wd = symWidth(g, lab) + 12;
@@ -566,8 +567,8 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
             }
             if (r.kind !== 'traj') { setHover(`${where}: ${r.kind}`); return; }
             const t = Array.from(r.tokens!);
-            const past = r.btokens && r.btokens.length > 1 ? names2(Array.from(r.btokens).reverse(), coarse).slice(0, -1).join(' ') + ' | ' : '';
-            setHover(`${where}: ${past}${classWord(t, r.status!, coarse)}`);
+            const past = r.btokens && r.btokens.length > 1 ? names2(Array.from(r.btokens).reverse(), coarse).slice(0, -1).join(' ') + ' ' : '';
+            setHover(`${where}: ${past}${dotWord(classWord(t, r.status!, coarse), 1)}`);
           }}
           onPointerLeave={() => setHover('')}
           onPointerUp={(e) => {
@@ -724,7 +725,7 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
                   <span className="dim">{piece.shape.unit === 'deg' ? 'ψ₁' : 's'} {p.u.toFixed(3)}, ψ₂ {p.v.toFixed(3)}</span>
                   {!t ? <span className="dim">…</span> : !t.ok ? <span className="badtxt">{t.why}</span>
                     : <>{t.full ? <span className="ok">✓ realizes the word</span> : <span className="badtxt">{t.m} of {Lf}{Lb ? `, past ${t.mb} of ${Lb}` : ''}</span>}
-                      <span className="cls-w">{ptWord(t).split(' ').map((w, k) => (w === '→' ? <span key={k}> → </span> : w === '…' ? <span key={k}>…</span> : <Sym key={k} name={w} />))}</span>
+                      <span className="cls-w">{ptWord(t).split(' ').map((w, k) => (w === '.' ? <span key={k}>.</span> : w === '…' ? <span key={k}>…</span> : <Sym key={k} name={w} />))}</span>
                       {t.doneDays != null && <span className="dim">{t.doneDays.toFixed(1)} d</span>}</>}
                   <button className="link small" onClick={() => onPick({ psi1: p.u, psi2: p.v })}>trajectory →</button>
                   <button className="link small" onClick={() => setPoints(points.filter((_, k) => k !== q))} title="remove this point">✕</button>
@@ -747,11 +748,11 @@ export function MapScreen({ C, user, userB, pieces, pieceIdx, setPieceIdx, horiz
         {join && (
           <label className="row small join-row" title="the neighboring pieces of the same boundary lead into the same region from other regions; a dashed line marks where the source region changes">
             <input type="checkbox" checked={join.on} onChange={(e) => join.set(e.target.checked)} />
-            <span>joined section: also {join.parts.filter((q) => q.src !== src).map((q, i) => <span key={i}>{i ? ', ' : ''}<Sym name={NAMES[q.src]} /> → <Sym name={NAMES[tgt]} /></span>)}</span>
+            <span>joined section: also {join.parts.filter((q) => q.src !== src).map((q, i) => <span key={i}>{i ? ', ' : ''}<Sym name={NAMES[q.src]} /> . <Sym name={NAMES[tgt]} /></span>)}</span>
           </label>
         )}
         <div className="dim small">
-          Section: <Sym name={wordNames([src], false)[0]} /> → <Sym name={wordNames([tgt], false)[0]} /> across {piece.shape.label.split(' [')[0].replace(/^\S+ on the /, 'the ').replace(/^distance from Earth along the /, 'the ')}
+          Section: <Sym name={wordNames([src], false)[0]} /> . <Sym name={wordNames([tgt], false)[0]} /> across {piece.shape.label.split(' [')[0].replace(/^\S+ on the /, 'the ').replace(/^distance from Earth along the /, 'the ')}
           {retKm > 0 ? ` · ⊕ = came back within ${retKm.toLocaleString('en-US')} km of the Earth (the trajectory ends there; every trajectory now runs to the horizon, so maps take longer)` : ''}
           {anySrc ? ' and its neighbors (each part starts in its own region; your word matches from the second symbol on)' : ''}
           {userB.length > 1 ? ' · past symbols are checked by backward propagation over the same horizon' : ''}.

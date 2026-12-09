@@ -109,7 +109,7 @@ settings files saved with figures, see [Publication figures](#publication-figure
 bottom shows the current word, C and the regime.
 
 **Save / Open…** keep a whole design in one JSON file and bring it back as it was:
-- the word, the "now" marker, C, the section piece and whether it is joined, the screen and the Regions / Graph
+- the word, the dot (time zero), C, the section piece and whether it is joined, the screen and the Regions / Graph
   view;
 - the model switches, the epoch, hand-set phases, the horizon, z / ψ₃ and the IC mapping, fine or coarse
   symbols, the color setting and the Earth-return radius;
@@ -136,8 +136,10 @@ Here you choose the energy and the word.
   cylinder over a pole without hitting the body and go on, so E_C and M_C are ordinary symbols of a word and
   can be followed by others. The star tells the two cases apart.
 - **The section**: the transition into one symbol of the word is the section where the design starts. By
-  default it is the first transition. Tap a later symbol in the word bar to move this point, called "now".
-  Symbols after "now" are matched forward in time, and symbols before it are matched by backward propagation.
+  default it is the first transition. Tap a later symbol in the word bar to move this point. It is shown by the
+  dot of symbolic dynamics, placed before the symbol entered at time zero: `E_R . M_L M_B1 M_B2` starts on the
+  E_R . M_L section. Symbols after the dot are matched forward in time, and symbols before it are matched by
+  backward propagation.
 
 ### 2 · Symbolic map
 Here you see which initial conditions on the section realize the word.
@@ -155,10 +157,10 @@ Here you see which initial conditions on the section realize the word.
   Only the pieces of the curve that separate the two regions and are accessible at C are used. Velocities are
   sampled pointing into the target region, with speed from C.
 - **Joined sections** (on by default): the section piece is extended along its boundary by the neighboring
-  pieces that lead into the same region from other regions. For example X_T → M_R and X_B → M_R meet at
-  ψ₁ = 0° on the lunar ellipse, and M_T1 → M_L and M_B1 → M_L meet at y = 0 on x = x_L1. One map covers all the
+  pieces that lead into the same region from other regions. For example X_T . M_R and X_B . M_R meet at
+  ψ₁ = 0° on the lunar ellipse, and M_T1 . M_L and M_B1 . M_L meet at y = 0 on x = x_L1. One map covers all the
   parts:
-  - a dashed line marks where the source region changes, and each part is labeled on top (e.g. X_B → M_R);
+  - a dashed line marks where the source region changes, and each part is labeled on top (e.g. X_B . M_R);
   - each part keeps its own first symbol, and classes are colored by what follows it, so a family keeps one
     color across the line;
   - in "Your word" mode the first symbol matches whichever part a point starts in;
@@ -275,7 +277,7 @@ Here you look at the trajectory and adjust it.
   - **3D** (three.js): the trajectory colored by region, the zero-velocity surface, the section, the lunar
     ellipse cylinder and the L3–L4–L5 circle. In the inertial frame it also shows the Moon's path and the Sun
     direction. Cameras: 3D, x–y, x–z or y–z; centered on the Earth–Moon system (default) or on the Moon.
-- **Word timeline**: every symbol with its time. Symbols before "now" come from backward propagation. Clicking
+- **Word timeline**: every symbol with its time. Symbols before the dot (time zero) come from backward propagation. Clicking
   a symbol jumps the time slider there.
 - **Fine-tune**:
   - a small symbolic map around the point, zoomed ×1 to ×1024 relative to the main map; it is recomputed
@@ -338,17 +340,21 @@ Here you add impulsive burns to the trajectory from screen 4 and see how they ch
 ### 6 · Transport statistics
 How likely each transition of the symbolic graph is, in the planar or out-of-plane CR3BP, and how this compares
 with the graph's maximum-entropy (Parry) reference of AAS 27-530.
-- **Flux measure**: every directed edge i → j of the graph is a section; its states are sampled with the flux
+- **Flux measure**: every directed edge i . j of the graph is a section; its states are sampled with the flux
   weight (planar v cos α ds dα; out-of-plane v² cos θ dA dΩ) and followed until they enter a new region k, hit
   E_C / M_C, or leave the interaction region. Samples that have not done any of these after the limit (default
   500 TU) are left out and reported as unresolved.
 - **Closed interaction region** (since v2.1): the exterior regions are unbounded, so the region is closed at the
-  circle r = R_OUT = 2.5 about the barycenter (~960 000 km; the structure of the partition ends at r ≈ 1.32, the
-  Earth's Hill sphere is at 3.9). Leaving it is an outcome, written with a star like an impact: X_L*, X_T*, X_B* for the
+  circle r = R_OUT about the barycenter (default 2.5, ~960 000 km; the structure of the partition ends at r ≈ 1.32,
+  the Earth's Hill sphere is at 3.9). R_OUT is stored in the library file; a new library can use another value
+  (Lab field "closed region r ≤ R_OUT", or `"rOut"` in a paper config), and libraries with different R_OUT are not
+  merged. The boundary fluxes F(i . j) and the lunar rows do not depend on R_OUT; the input flux from the circle
+  grows roughly like R_OUT² (longer circle, higher speed there), so the exterior rows (P(X . M) roughly ∝
+  1/R_OUT²), the weights w and the entropy rate h depend on it. Leaving it is an outcome, written with a star like an impact: X_L*, X_T*, X_B* for the
   exterior region it leaves from (E_C*, M_C*: impacts; a star marks the end of a trajectory; in the matrix one column
-  X*). Where trajectories leave, others come in with the same flux, so the inputs are sampled as edges too: X* → X_L /
+  X*). Where trajectories leave, others come in with the same flux, so the inputs are sampled as edges too: X* . X_L /
   X_T / X_B from the circle, and
-  launches E_C → E_T / E_B / E_R and M_C → M_T1 / M_T2 / M_B1 / M_B2 from the body surfaces (planar). Section
+  launches E_C . E_T / E_B / E_R and M_C . M_T1 / M_T2 / M_B1 / M_B2 from the body surfaces (planar). Section
   pieces stop exactly at R_OUT, the Earth rays start at the Earth's surface, the pieces next to a body reach its
   surface, and every other piece end is located by bisection (not on the 0.05° / 0.001 scan grid). Along the
   trajectories, a step that changes the region is sub-sampled (16 points, cubic Hermite), so a thin corner crossed
@@ -358,7 +364,7 @@ with the graph's maximum-entropy (Parry) reference of AAS 27-530.
   **flux balance** (CSV, and `flux_balance.csv` of `npm run paper:r2`) checks this for every region and outcome, and
   `npx tsx tests/flux_balance.ts <C> <samples>` prints it (all pairs within ~2–3 sigma at C = 3.2, 3.11, 3.0124, 3.0,
   2.96). Library files of earlier versions (open exterior) are refused.
-- **Results**: P(k | i → j) per edge, the one-step matrix P(next | current region), first- and second-order
+- **Results**: P(k | i . j) per edge, the one-step matrix P(next | current region), first- and second-order
   entropies (memory), and the AAS figures redone with the data (Fig. 7b regimes, Fig. 11 Parry vs flux, Fig. 8
   entropy rates, Fig. 9 interface entropy), each with SVG / PNG / CSV.
 - **Data**: the app ships `public/edge_prob_all.json` (planar CR3BP, C = 3.25 … 2.95) and merges it with the runs
@@ -414,8 +420,8 @@ the symbolic map of the section with the initial conditions that realize the wor
 points; d: their trajectories with their actual words). Run `npx vite`, open `/tools/figure1.html` and press
 the button: it writes the figure as PDF, PNG and SVG plus its settings file (spec, results and reference
 trajectories). The parameters are presets at the top of the file, chosen with `?preset=` (`loop`, the default: CR3BP, C = 3.11,
-E_R → M_L → M_B1 → M_B2 → M_T2 → M_T1 → M_L → E_R, one loop around the Moon and back to the Earth side;
-`transfer`: C = 3.06, E_R → M_L → M_B1 → M_B2 → M_R → X_B). Without fixed columns the three points follow the
+E_R . M_L M_B1 M_B2 M_T2 M_T1 M_L E_R, one loop around the Moon and back to the Earth side;
+`transfer`: C = 3.06, E_R . M_L M_B1 M_B2 M_R X_B). Without fixed columns the three points follow the
 same rule as "Auto" on screen 2. Check the recipes with `npx tsc -p tsconfig.tools.json`.
 
 **Settings file.** With every figure the app can save `<name>.json` next to it. It is a full design file (Open…
@@ -437,6 +443,11 @@ reads it) plus:
   MEX and comparing the symbol order and the states.
 
 ## Notation
+Symbol sequences follow symbolic dynamics: symbols are separated by spaces, without arrows, and the dot stands
+before x₀, the region entered at time zero (… x₋₂ x₋₁ . x₀ x₁ x₂ …). A section is written by its two sides,
+`E_R . M_L`; a class word of the map, `E_R . M_L M_B1 M_B2 M_R X_B`. A star marks the end of a trajectory
+(impacts E_C*, M_C*; escapes beyond R_OUT X_L*, X_T*, X_B*).
+
 | symbol | meaning |
 |---|---|
 | ψ₁ | position angle on a curved section boundary (lunar ellipse, L3–L4–L5 circle) [deg] |

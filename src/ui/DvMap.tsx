@@ -98,6 +98,16 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
     else if (t.length && isLunar(t[t.length - 1])) w += ' (M at the end)';
     return w;
   }, [prep, backward]);
+  /** legend text in the dot notation (x_0 = the region of the burn): forward ". x0 x1 ...", backward read in time
+   *  order "... x-2 x-1 . x0" (the key, read backward from the burn, stays as it is: colors come from it) */
+  const labelOf = useMemo(() => (k: string) => {
+    if (!backward) return `. ${k}`;
+    let s = k.replace(/^← /, ''), tail = '';
+    const m = s.match(/ (⊕|…|\(M at the end\))$/);
+    if (m) { tail = m[1] === '(M at the end)' ? '(M at the start)' : m[1]; s = s.slice(0, m.index); }
+    const tk = s.split(' ').filter(Boolean), past = tk.slice(1).reverse();
+    return [tail, ...past, '.', tk[0] ?? ''].filter(Boolean).join(' ');
+  }, [backward]);
   const legend = useMemo(() => {
     if (!state) return null;
     const counts = new Map<PointResult, number>();
@@ -106,7 +116,7 @@ export function DvMap({ dyn, params, modelKey, s0, C, horizonDays, prior, tDays,
       const k = displayIndex(state, i, j); if (k < 0) continue;
       const r = state.res.get(k); if (r) counts.set(r, (counts.get(r) ?? 0) + 1);
     }
-    return buildLegend([...counts.keys()], counts, mode, coarse, user, [], { maxClasses: 15, depth: 0, highlight, scheme, wordOf });
+    return buildLegend([...counts.keys()], counts, mode, coarse, user, [], { maxClasses: 15, depth: 0, highlight, scheme, wordOf, labelOf });
   }, [state, tick, mode, coarse, highlight, wordOf, scheme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- drawing

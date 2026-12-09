@@ -17,13 +17,13 @@ for (const [a, b] of edges) {
 console.log(`\nC = ${C}: ${edges.length} edges (inputs: ${edges.filter(([a]) => a >= 15 || a === 5 || a === 11).length}), ${N} samples each, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 const list = lib.entries.filter((e) => e.C === libCs(lib, 'planar')[0]);
 const bal = fluxBalance(list);
-console.log('region -> outcome      transported   boundary    rel. diff   (1 sigma)');
+console.log('region . outcome       transported   boundary    rel. diff   (1 sigma)');
 let worst = 0;
 for (const r of bal.rows) {
   if (r.boundary < 1e-4 && r.transported < 1e-4) continue;
   const z = Number.isFinite(r.rel) && r.sigma > 0 ? Math.abs(r.rel) / r.sigma : NaN;
   if (Number.isFinite(z)) worst = Math.max(worst, z);
-  console.log(`${(r.from + ' -> ' + r.to).padEnd(20)} ${r.transported.toFixed(4).padStart(11)} ${r.boundary.toFixed(4).padStart(10)} ${(100 * r.rel).toFixed(2).padStart(9)} % ${(100 * r.sigma).toFixed(2).padStart(7)} %${z > 3 ? '  <-- ' + z.toFixed(1) + ' sigma' : ''}`);
+  console.log(`${(r.from + ' . ' + r.to).padEnd(20)} ${r.transported.toFixed(4).padStart(11)} ${r.boundary.toFixed(4).padStart(10)} ${(100 * r.rel).toFixed(2).padStart(9)} % ${(100 * r.sigma).toFixed(2).padStart(7)} %${z > 3 ? '  <-- ' + z.toFixed(1) + ' sigma' : ''}`);
 }
 console.log(`largest deviation: ${worst.toFixed(1)} sigma`);
 const e = empirical(list, C);

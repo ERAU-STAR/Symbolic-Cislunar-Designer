@@ -16,6 +16,7 @@ import { makeDyn } from '../src/core/models';
 import { display } from '../src/ui/TrajScreen';
 import { refTrajectory, APP_VERSION } from '../src/core/record';
 import { ENGINE_VERSION } from '../src/core/mapEngine';
+import { dotted } from '../src/core/words';
 
 interface Spec {
   name: string; // file base name
@@ -85,7 +86,7 @@ async function make(say: (s: string) => void) {
   });
   say('drawing…');
   const half = (SPEC.width_mm - 4) / 2, base: FigStyle = { ...STYLE0, fontPt: SPEC.font_pt, widthMm: half, legend: 'below', title: '', lines: true, pick: false, marks: false, labels: true };
-  const req = SPEC.word.join(' → ');
+  const req = dotted(SPEC.word, 1);
   // a. regions and symbols
   const A = trajFigure({ C, x: [], y: [], start: 0, wordLine: `CR3BP, C = ${C.toFixed(2)}, planar: z_0 = 0, v_z,0 = 0` }, { ...base, view: 'earth-moon', regions: 'color', legend: 'none' }, NAMES);
   // b. the required word and the start section on the graph
@@ -95,7 +96,7 @@ async function make(say: (s: string) => void) {
     nodes: ALL_IDS.map((id) => { const q = gP(id); return { id, x: q.x, y: q.y, name: NAMES[id], rgb: COLORS[id].map((c) => Math.round(c * 255)), text: textOn(COLORS[id]), active: g.active.has(id), visits: user.map((u, k) => (u === id ? k + 1 : 0)).filter(Boolean) }; }),
     edges: g.edges.map((e) => { const k = [e.a, e.b].sort().join(); return { d: edgePath(e.a, e.b, g.active), hot: hot.has(k), section: k === [src, tgt].sort().join() }; }),
     lpts: LPTS.map(([nm, x, y]) => [nm, x, -y] as [string, number, number]), box: GRAPH_BOX, R: gR,
-    wordLine: `required word: ${req}\nstart section: ${SPEC.section.join(' → ')} (green edge)`, bodyLabels: false,
+    wordLine: `required word: ${req}\nstart section: ${SPEC.section.join(' . ')} (green edge)`, bodyLabels: false,
   }, base);
   // c. the symbolic map
   // c: green = realizes the word; partial matches in two gray tones (how far the word is followed)
@@ -107,7 +108,7 @@ async function make(say: (s: string) => void) {
   const Cfig = mapFigure([P], items, base, piece.shape.label, 'ψ₂ [deg]');
   // d. trajectories with their actual words
   const D = trajFigure({ C, x: trajs[0].x, y: trajs[0].y, start: 0, extra: trajs.map((t, q) => ({ x: t.x, y: t.y, color: PCOL[q], label: `point ${q + 1}`, num: String(q + 1) })), noExtraLegend: true,
-    notes: trajs.map((t, q) => ({ text: `${t.word.join(' → ')}${t.ok ? `  (complete at ${t.days.toFixed(1)} d)` : ' …'}`, color: PCOL[q], num: String(q + 1) })) },
+    notes: trajs.map((t, q) => ({ text: `${dotted(t.word, 1)}${t.ok ? `  (complete at ${t.days.toFixed(1)} d)` : ' …'}`, color: PCOL[q], num: String(q + 1) })) },
   { ...base, view: 'moon', regions: 'pale', legend: 'none' }, NAMES);
   const gap = 4 * PT_PER_MM, row2 = Math.max(A.H, B.H) + gap * 0.8;
   const fig = compose([{ svg: A, x: 0, y: 0, letter: 'a' }, { svg: B, x: A.W + gap, y: 0, letter: 'b' }, { svg: Cfig, x: 0, y: row2, letter: 'c' }, { svg: D, x: A.W + gap, y: row2, letter: 'd' }]);
@@ -118,7 +119,7 @@ async function make(say: (s: string) => void) {
     perturb: { ecc: false, sun: false, inc: false, ephem: false }, epoch: '2026-04-05T01:08', phaseOv: null, horizonDays: SPEC.horizon_days, slice: { mapping: 'rate', z: 0, psi3: 0 },
     coarse: false, color: { by: 'match', max: 15, depth: 0 }, retKm: 0, win: SPEC.window, pick: { psi1: pts[0].u, psi2: pts[0].v }, burns: [], mission: null,
     map_view: { axes: 'spsi', res: 'fine' },
-    summary: { model: 'CR3BP', C_ref: C, section: `${SPEC.section.join(' -> ')}`, boundary: { curve: piece.shape.id, coordinate: piece.shape.label, range: [piece.s0, piece.s1] }, word_future: SPEC.word, z_ndim: 0, vz0: 0, psi3_deg: 0, horizon_days: SPEC.horizon_days, app_version: APP_VERSION },
+    summary: { model: 'CR3BP', C_ref: C, section: `${SPEC.section.join(' . ')}`, boundary: { curve: piece.shape.id, coordinate: piece.shape.label, range: [piece.s0, piece.s1] }, word_future: SPEC.word, z_ndim: 0, vz0: 0, psi3_deg: 0, horizon_days: SPEC.horizon_days, app_version: APP_VERSION },
     figure: { type: 'Figure 1 (a regions, b required word and section, c symbolic map, d representative trajectories)', recipe: 'tools/figure1.ts', spec: SPEC, created: new Date().toISOString(), app_version: APP_VERSION, engine_version: ENGINE_VERSION,
       resolution: { grid: `${st.n1} x ${st.n2}`, ...SPEC.resolution }, realized_share_of_window_pct: +(100 * (lg.entries.filter((e) => e.key.startsWith('match')).reduce((a, e) => a + e.count, 0) / (st.n1 * st.n2))).toFixed(2),
       points: pts.map((p, q) => ({ number: q + 1, psi1_deg: p.u, psi2_deg: p.v, realizes_word: trajs[q].ok, word: trajs[q].word, word_complete_days: +trajs[q].days.toFixed(4), word_over_horizon: trajs[q].full })) },

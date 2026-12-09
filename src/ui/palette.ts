@@ -1,5 +1,5 @@
 // Colors for map classes (terminal-family hues, shaded by rank) and match mode.
-import { classWord, matchLength, wordNames } from '../core/words';
+import { classWord, matchLength, wordNames, dotWord } from '../core/words';
 import type { PointResult } from '../core/mapEngine';
 import { COLORS, NAMES } from '../core/symbols';
 
@@ -163,6 +163,9 @@ export interface LegendOpts {
   anySrc?: boolean;
   /** joined section: class words are colored by what follows the source region, which is shown as this name */
   srcAlias?: string;
+  /** legend text of a class key (default: the class word with the dot before x_0, the second symbol); keys stay
+   *  plain words because the colors are derived from them */
+  labelOf?: (key: string) => string;
 }
 export const OTHER = '__other';
 const fade = (c: [number, number, number]): [number, number, number] => [c[0] * 0.18 + 209, c[1] * 0.18 + 209, c[2] * 0.18 + 209];
@@ -205,6 +208,7 @@ export function buildLegend(results: PointResult[], counts: Map<PointResult, num
       return r.status === 1 ? 'match → M_C*' : r.status === 2 ? 'match → E_C*' : r.status === 4 ? 'match → ⊕ (Earth return)' : 'match (word ends at horizon)';
     });
   };
+  const lab = o.labelOf ?? ((w: string) => dotWord(w, 1));
   const tally = new Map<string, number>();
   for (const r of results) { const k = keyOf(r); tally.set(k, (tally.get(k) ?? 0) + (counts.get(r) ?? 1)); }
   const colors = new Map<string, [number, number, number]>();
@@ -216,7 +220,7 @@ export function buildLegend(results: PointResult[], counts: Map<PointResult, num
     // colors stay fixed per class word for the whole session, so maps of different
     // models / epochs can be compared directly
     for (const [w] of top) colors.set(w, stableColor(w, scheme, bd));
-    for (const [w, n] of top) entries.push({ key: w, label: w, rgb: colors.get(w)!, count: n });
+    for (const [w, n] of top) entries.push({ key: w, label: lab(w), rgb: colors.get(w)!, count: n });
     if (rest.length) {
       const n = rest.reduce((s, [, c]) => s + c, 0);
       entries.push({ key: OTHER, label: `Other (${rest.length} classes)`, rgb: [60, 60, 80], count: n });
@@ -224,13 +228,13 @@ export function buildLegend(results: PointResult[], counts: Map<PointResult, num
       // "Other" opened: give each of its classes its own color and list them
       if (highlight === OTHER) for (const [w, c] of rest) {
         colors.set(w, stableColor(w, scheme, bd));
-        entries.push({ key: w, label: w, rgb: colors.get(w)!, count: c, sub: true });
+        entries.push({ key: w, label: lab(w), rgb: colors.get(w)!, count: c, sub: true });
       }
     }
   } else {
     const matches = [...tally.entries()].filter(([k]) => k.startsWith('match')).sort((a, b) => b[1] - a[1]);
     const hues: [number, number, number][] = [[22, 163, 74], [37, 99, 235], [234, 88, 12], [147, 51, 234], [8, 145, 178], [190, 18, 60], [101, 163, 13]];
-    matches.forEach(([k, n], q) => { const c = hues[q % hues.length]; colors.set(k, c); entries.push({ key: k, label: k, rgb: c, count: n }); });
+    matches.forEach(([k, n], q) => { const c = hues[q % hues.length]; colors.set(k, c); entries.push({ key: k, label: k.replace('match → ', 'match, then '), rgb: c, count: n }); });
     for (let m = userLen - 1; m >= 0; m--) {
       const k = `partial:${m}`, n = tally.get(k);
       const g = Math.round(150 + (105 * (userLen - 1 - m)) / Math.max(1, userLen - 1)) - 20;

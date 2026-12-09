@@ -26,7 +26,7 @@
 // (checked by fluxBalance). The body inputs are planar (in the spatial mode the bodies are not cylinders for the
 // dynamics, so they are not sampled there).
 import { propagate } from './cr3bp';
-import { edgePieces, sectionStateOn, type Piece, type Shape } from './boundary';
+import { edgePieces, sectionStateOn, SHAPES, type Piece, type Shape } from './boundary';
 import { graphAt, NAMES, ID, ID_OUT } from './symbols';
 import { regimeIndex, twoU, X_EARTH, X_MOON, R_EARTH, R_MOON } from './constants';
 import { classify } from './partition';
@@ -34,7 +34,14 @@ import { classify } from './partition';
 export const STAY = 0; // next-symbol code: no new region before the horizon
 export const NONE = 0; // previous-symbol code: no earlier region within the horizon
 export const OUT = ID_OUT; // next / previous symbol: beyond R_OUT (left, or came from outside the interaction region)
-export const R_OUT = 2.5;
+/** default radius of the closed interaction region; set per library / run with setROut (sensitivity studies) */
+export const R_OUT_DEFAULT = 2.5;
+export let R_OUT = R_OUT_DEFAULT;
+/** change R_OUT (all later samplers, propagations and libraries use it) */
+export function setROut(r: number) {
+  if (!(r > 1.2 && r < 10)) throw new Error(`R_OUT = ${r} is out of range (1.2 .. 10)`);
+  R_OUT = r; INPUT_SHAPES[ID_OUT] = outCircle();
+}
 /** source symbols of the input edges (they are not regions the sections lie between) */
 export const isInput = (src: number) => src === OUT || src === ID.EC || src === ID.MC;
 /** display name of a source / previous symbol: the escape code is X* (came in from beyond R_OUT), E_C / M_C are
@@ -92,8 +99,9 @@ const circleShape = (id: string, label: string, cx: number, r: number): Shape =>
   pt: (s) => [cx + r * Math.cos(s * D2R), r * Math.sin(s * D2R)],
   nrm: (s) => [Math.cos(s * D2R), Math.sin(s * D2R)], // outward
 });
+const outCircle = () => circleShape('r=R_out', `ψ₁ on the circle r = ${R_OUT} [deg]`, 0, R_OUT);
 export const INPUT_SHAPES: Record<number, Shape> = {
-  [ID_OUT]: circleShape('r=R_out', 'ψ₁ on the circle r = R_OUT [deg]', 0, R_OUT),
+  [ID_OUT]: outCircle(),
   [ID.EC]: circleShape('Earth surface', 'ψ₁ on the Earth surface [deg]', X_EARTH, R_EARTH),
   [ID.MC]: circleShape('Moon surface', 'ψ₁ on the Moon surface [deg]', X_MOON, R_MOON),
 };
@@ -147,6 +155,15 @@ function clipOut(p: Piece): Piece | null {
   if (!in1) { const mid = 0.5 * (p.s0 + p.s1); q.s1 = cut(r(mid) <= 0 ? mid : p.s0, p.s1); }
   return q.s1 > q.s0 ? q : null;
 }
+/** the edge's boundary pieces out to R_OUT: the lines x = 0 and y = 0 (the only boundaries of the exterior regions
+ *  far out) end at |s| = 2.5 in the partition's shapes, so they are scanned a little beyond R_OUT and clipOut cuts
+ *  them exactly at R_OUT (the scan alone stops one step short) */
+const longLines = new Map<number, Shape[]>();
+function sectionPieces(src: number, tgt: number, C: number): Piece[] {
+  const ids = ['x=0', 'y=0'], L = R_OUT + 0.01;
+  if (!longLines.has(R_OUT)) longLines.set(R_OUT, SHAPES.filter((q) => ids.includes(q.id)).map((q) => ({ ...q, s0: -L, s1: L })));
+  return [...SHAPES.filter((q) => !ids.includes(q.id)).flatMap((q) => edgePieces(src, tgt, C, q)), ...longLines.get(R_OUT)!.flatMap((q) => edgePieces(src, tgt, C, q))];
+}
 /** the section pieces the flux statistics use: inputs (ends refined), or the edge's pieces with the ends refined, cut
  *  at R_OUT, every end that stops short of a body moved onto its surface (the scan step of edgePieces, 0.001, is a
  *  fifth of the Moon's radius), and the Earth rays from the surface: the strip next to a body has the highest speeds
@@ -154,7 +171,7 @@ function clipOut(p: Piece): Piece | null {
 export function fluxPieces(src: number, tgt: number, C: number): Piece[] {
   if (isInput(src)) return inputPieces(src, tgt, C).map((p) => refineEnds(p, src, tgt, C));
   const out: Piece[] = [];
-  for (const p0 of edgePieces(src, tgt, C)) {
+  for (const p0 of sectionPieces(src, tgt, C)) {
     let p = refineEnds(p0.shape.id.startsWith('ray') && p0.s0 <= p0.shape.s0 + p0.shape.step ? { ...p0, s0: R_EARTH } : p0, src, tgt, C);
     const reach = 3 * p.shape.step * (speedOf(p, p.s0) || 1);
     for (const end of ['s0', 's1'] as const) {
@@ -413,7 +430,8 @@ export function addRun(lib: ProbLibrary, st: EdgeStats, id: string) {
 
 /** union of two libraries by run id (idempotent) */
 export function mergeLibraries(a: ProbLibrary, b: ProbLibrary): ProbLibrary {
-  const out = emptyLibrary(Math.max(a.horizonTU, b.horizonTU));
+  if (a.rOut !== b.rOut && a.entries.length && b.entries.length) throw new Error(`cannot merge libraries with different R_OUT (${a.rOut} and ${b.rOut})`);
+  const out = { ...emptyLibrary(Math.max(a.horizonTU, b.horizonTU)), rOut: a.entries.length ? a.rOut : b.rOut };
   for (const lib of [a, b]) for (const e of lib.entries) for (const r of e.runs) putRun(out, e, r);
   return out;
 }
@@ -422,14 +440,14 @@ export function mergeLibraries(a: ProbLibrary, b: ProbLibrary): ProbLibrary {
 export function libraryDelta(lib: ProbLibrary, base: ProbLibrary | null): ProbLibrary {
   const have = new Set<string>();
   if (base) for (const e of base.entries) for (const r of e.runs) have.add(`${keyOf(e)}#${r.id}#${r.n}`);
-  const out = emptyLibrary(lib.horizonTU);
+  const out = { ...emptyLibrary(lib.horizonTU), rOut: lib.rOut };
   for (const e of lib.entries) for (const r of e.runs) if (!have.has(`${keyOf(e)}#${r.id}#${r.n}`)) putRun(out, e, r);
   return out;
 }
 
 /** file form: runs only (totals are recomputed on reading) */
 export function serializeLibrary(lib: ProbLibrary): string {
-  return JSON.stringify({ version: 4, model: 'cr3bp', rOut: R_OUT, horizonTU: lib.horizonTU, entries: lib.entries.map((e) => ({ mode: e.mode, C: e.C, src: e.src, tgt: e.tgt, flux: e.flux, runs: e.runs })) });
+  return JSON.stringify({ version: 4, model: 'cr3bp', rOut: lib.rOut, horizonTU: lib.horizonTU, entries: lib.entries.map((e) => ({ mode: e.mode, C: e.C, src: e.src, tgt: e.tgt, flux: e.flux, runs: e.runs })) });
 }
 
 /** read a library file (format 4); older formats (open exterior region) are refused */
@@ -437,8 +455,8 @@ export function parseLibrary(j: unknown): ProbLibrary {
   const o = j as { version?: number; rOut?: number; horizonTU?: number; entries?: unknown[] };
   if (!o || !Array.isArray(o.entries)) throw new Error('not an edge-probability file');
   if (o.version !== 4) throw new Error(`format ${o.version ?? 1} was computed before v2.1 with the open exterior region (no R_OUT); recompute it`);
-  if (o.rOut !== R_OUT) throw new Error(`computed with R_OUT = ${o.rOut}, this version uses ${R_OUT}`);
-  const lib = emptyLibrary(o.horizonTU ?? 500);
+  if (!(typeof o.rOut === 'number' && o.rOut > 0)) throw new Error('no R_OUT in the file');
+  const lib = { ...emptyLibrary(o.horizonTU ?? 500), rOut: o.rOut };
   for (const e of o.entries as { mode: Mode; C: number; src: number; tgt: number; flux: number; runs: Run[] }[]) for (const r of e.runs) putRun(lib, e, r);
   return lib;
 }

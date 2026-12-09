@@ -68,13 +68,16 @@ Outputs in `out`: `edge_prob_all.json`, `edges_<mode>_C<C>.csv`, `edge_summary.c
 - Section measure (flux at fixed C): planar `v cos(alpha) ds dalpha`; out-of-plane `v^2 cos(theta) dA dOmega` over
   the cylinder above each partition curve (symbols are those of the (x, y) projection). Flux values of the two modes
   have different units: compare within a mode.
-- Closed region: trajectories that leave r = R_OUT = 2.5 (barycentric, x-y plane) end with an escape, written X_L*, X_T* or X_B*
+- Closed region: trajectories that leave r = R_OUT (barycentric, x-y plane; `"rOut"` in the config, default 2.5) end with an escape, written X_L*, X_T* or X_B*
   for the exterior region it leaves from (like the impacts E_C*, M_C*: a star marks the end of a trajectory); input
-  edges `X* -> X_*` (from the circle) and `E_C / M_C -> neighbours` (launches from the surfaces, planar) supply the flux
+  edges `X* . X_*` (from the circle) and `E_C / M_C . neighbours` (launches from the surfaces, planar) supply the flux
   that comes in. `flux_balance.csv`: for every region j and outcome k, the flux carried from the entries of j,
-  sum_i F(i->j) P(k | i->j), against the flux measured on that boundary (for an escape or an impact, the input edge
-  k -> j); `z` = deviation in standard errors.
-- `P(k | i->j)`: probability that the next new region after crossing i->j is k (or an impact E_C* / M_C*, or an escape X_*). Each sample is followed until it enters a new region; samples that have not after the limit are left out (`unresolved`; 0.002% of the samples at the old 20 TU limit, none at 500 TU in tests).
+  sum_i F(i . j) P(k | i . j), against the flux measured on that boundary (for an escape or an impact, the input edge
+  k . j); `z` = deviation in standard errors.
+- R_OUT sensitivity: `paper\runs\run_sens.bat` runs 5 C with R_OUT = 2.0 and 3.9 (`paper/out/sens_r2.0`, `sens_r3.9`).
+  F(i . j) on the partition boundaries and the lunar rows should not change; the circle's input flux grows roughly like
+  R_OUT² (longer circle, higher speed), so P(X . M) falls roughly like 1/R_OUT² and the exterior rows, w and h change.
+- `P(k | i . j)`: probability that the next new region after crossing i . j is k (or an impact E_C* / M_C*, or an escape X_*). Each sample is followed until it enters a new region; samples that have not after the limit are left out (`unresolved`; 0.002% of the samples at the old 20 TU limit, none at 500 TU in tests).
 - `H1 = H(k | edge)`, `H2 = H(k | previous region, edge)` [bits]; memory = H1 - H2.
 - AAS 27-530 figures (Transport statistics tab "AAS figures", `aas_figures.csv`), transition-induced representation:
   - Fig. 7b: first graph regime in which each entry becomes active.

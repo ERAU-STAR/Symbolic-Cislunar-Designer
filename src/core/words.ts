@@ -5,6 +5,15 @@ import { classEnd } from './cr3bp';
 export function fineName(id: number) { return NAMES[id]; }
 /** marks a trajectory that came back inside the Earth-return radius (screens 2-4, optional) */
 export const RETURN_MARK = '⊕';
+/** Symbolic-dynamics notation: symbols separated by spaces, the dot placed before x_0, the region entered at time
+ *  zero (x_-2 x_-1 . x_0 x_1 ...). A word that starts on a section (src, tgt, ...) has the dot before tgt. */
+export const DOT = '.';
+export function dotted(names: string[], k = 1): string {
+  const i = Math.max(0, Math.min(k, names.length));
+  return [...names.slice(0, i), DOT, ...names.slice(i)].join(' ');
+}
+/** the same for a space-separated word */
+export const dotWord = (w: string, k = 1) => dotted(w.split(' ').filter(Boolean), k);
 
 /** map ids to names in the chosen alphabet, removing consecutive duplicates */
 export function wordNames(tokens: number[], coarse: boolean): string[] {

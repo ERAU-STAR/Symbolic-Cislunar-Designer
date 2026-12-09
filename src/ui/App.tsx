@@ -20,12 +20,13 @@ import { MissionPanel, loadMissionFrom, type MissionSource } from './MissionPane
 import { Splash } from './Splash';
 import { tdbToIso, type Mission, type Crossing, type MissionBurn } from '../core/mission';
 import { graphAt, NAMES, ID } from '../core/symbols';
+import { dotted } from '../core/words';
 import { edgePieces, widest, sectionStateOn, joinedSection, wrapInto, type Window } from '../core/boundary';
 import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
 import { LabScreen } from './LabScreen';
-import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, libraryDelta, fmtC, STAY, OUT, type Mode, type ProbLibrary } from '../core/flux';
+import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, libraryDelta, fmtC, STAY, OUT, R_OUT, setROut, type Mode, type ProbLibrary } from '../core/flux';
 import { cacheGet } from '../core/cache';
 import type { ArrowProbs } from './GraphView';
 import { APP_VERSION, decodeStored, type PackedMap } from '../core/record';
@@ -80,7 +81,13 @@ export function App() {
   const shippedRef = useRef<ProbLibrary | null>(null);
   const [labMode, setLabMode] = useState<Mode>('planar');
   const [showProbs, setShowProbs] = useState(false);
-  const setProbLib = (l: ProbLibrary | null) => { setProbLibState(l); cachePut(LIB_KEY, l ? serializeLibrary(libraryDelta(l, shippedRef.current)) : null); };
+  // R_OUT follows the library shown (texts, and the Lab's runs added to it)
+  const setProbLib = (l: ProbLibrary | null) => {
+    if (l?.entries.length) setROut(l.rOut);
+    setProbLibState(l);
+    const base = shippedRef.current && l && shippedRef.current.rOut === l.rOut ? shippedRef.current : null;
+    cachePut(LIB_KEY, l ? serializeLibrary(libraryDelta(l, base)) : null);
+  };
   useEffect(() => {
     (async () => {
       // shipped (git) + the runs computed on this computer, merged by run id
@@ -91,7 +98,9 @@ export function App() {
       for (const k of ['flux:library:v4-local', 'flux:library:v3', 'flux:library:v2']) cachePut(k, null); // older saves
       setShippedLib(shipped);
       // always a copy: the screen adds runs to this object, the shipped one stays untouched
-      const lib = shipped ? mergeLibraries(shipped, local ?? emptyLibrary(shipped.horizonTU)) : local;
+      // a local library computed with another R_OUT (sensitivity runs) is shown alone
+      const lib = shipped && (!local || local.rOut === shipped.rOut) ? mergeLibraries(shipped, local ?? emptyLibrary(shipped.horizonTU)) : local;
+      if (lib?.entries.length) setROut(lib.rOut);
       setProbLibState(lib);
     })();
   }, []);
@@ -101,11 +110,11 @@ export function App() {
     const tag = `P at C = ${fmtC(near.C)} (${labMode === 'planar' ? 'planar' : 'out-of-plane'})`;
     if (word.length >= 2) {
       const i = word[word.length - 2], j = word[word.length - 1], m = edgeProbs(near.list, i, j);
-      if (!m) return { mode: 'edge', P: new Map(), terminal: `${tag}: no data for ${NAMES[i]} → ${NAMES[j]}` };
-      const term = [...m].filter(([k]) => k === STAY || k === OUT || k === ID.EC || k === ID.MC).map(([k, p]) => `${k === STAY ? 'stays' : k === OUT ? `${NAMES[j]}* (leaves r > 2.5)` : NAMES[k] + '*'} ${(100 * p).toFixed(1)}%`);
-      return { mode: 'edge', P: new Map([[j, m]]), terminal: `${tag}, given ${NAMES[i]} → ${NAMES[j]}${term.length ? ' · ' + term.join(' · ') : ''}` };
+      if (!m) return { mode: 'edge', P: new Map(), terminal: `${tag}: no data for ${NAMES[i]} . ${NAMES[j]}` };
+      const term = [...m].filter(([k]) => k === STAY || k === OUT || k === ID.EC || k === ID.MC).map(([k, p]) => `${k === STAY ? 'stays' : k === OUT ? `${NAMES[j]}* (leaves r > ${R_OUT})` : NAMES[k] + '*'} ${(100 * p).toFixed(1)}%`);
+      return { mode: 'edge', P: new Map([[j, m]]), terminal: `${tag}, given ${NAMES[i]} . ${NAMES[j]}${term.length ? ' · ' + term.join(' · ') : ''}` };
     }
-    return { mode: 'vertex', P: vertexProbs(near.list), terminal: `${tag} · P(next | current region), flux-weighted · the rest of a row: impacts (E_C*, M_C*) and escapes beyond r = 2.5 (X*)` };
+    return { mode: 'vertex', P: vertexProbs(near.list), terminal: `${tag} · P(next | current region), flux-weighted · the rest of a row: impacts (E_C*, M_C*) and escapes beyond r = ${R_OUT} (X*)` };
   }, [showProbs, near, word, labMode]);
   const allowed = useMemo(() => {
     // E_C / M_C are cylinders of the body radius: in the plane entering them is an impact (E_C* / M_C*), but an
@@ -261,11 +270,11 @@ export function App() {
         ? badSteps.some(Boolean)
           ? 'Some transitions are not admissible at this C (red). Undo them or change C.'
           : bodyEdge
-            ? 'The section cannot be an impact (E_C / M_C). Tap another symbol to move the "now" marker.'
-            : `The ${NAMES[src]} → ${NAMES[tgt]} boundary is not accessible at this C. Lower C or move the "now" marker.`
+            ? 'The section cannot be an impact (E_C / M_C). Tap another symbol to move the dot (time zero).'
+            : `The ${NAMES[src]} . ${NAMES[tgt]} boundary is not accessible at this C. Lower C or move the dot (time zero).`
         : !model.valid
           ? 'This perturbation combination has no model. Open the Model menu to change it.'
-          : `Ready: the section is ${NAMES[src]} → ${NAMES[tgt]} (green line)${p > 1 ? '; symbols before "now" are matched backward in time' : ''}. Tap a later symbol to move "now".${word.some((i) => i === ID.EC || i === ID.MC) ? ' E_C / M_C are the body cylinders: in the plane they mean an impact (E_C* / M_C*); out of the plane a trajectory can pass over a pole and continue.' : ''}`;
+          : `Ready: the section is ${NAMES[src]} . ${NAMES[tgt]} (green line; the dot is time zero)${p > 1 ? '; symbols before the dot are matched backward in time' : ''}. Tap a later symbol to move the dot.${word.some((i) => i === ID.EC || i === ID.MC) ? ' E_C / M_C are the body cylinders: in the plane they mean an impact (E_C* / M_C*); out of the plane a trajectory can pass over a pole and continue.' : ''}`;
 
   // ---------------------------------------------------------------- save / open the whole design
   const fileIn = useRef<HTMLInputElement>(null);
@@ -359,7 +368,7 @@ export function App() {
   };
 
   // ---------------------------------------------------------------- screen 1 figures (partition or graph)
-  const wordText = word.length ? `word: ${word.map((i) => NAMES[i]).join(' → ')}` : '';
+  const wordText = word.length ? `word: ${word.length > 1 ? dotted(word.map((i) => NAMES[i]), p) : NAMES[word[0]]}` : '';
   const regionsFig = (st: FigStyle) => trajFigure({ C, x: [], y: [], start: 0, section: entryOk ? piece : null, overlay: ovAll, emph: word.length ? new Set(word) : null, wordLine: wordText ? `${wordText}   (C = ${C.toFixed(4)})` : `C = ${C.toFixed(4)}` }, st, NAMES);
   const graphFig = (st: FigStyle) => graphFigure({
     nodes: ALL_IDS.map((id) => { const q = gP(id); return { id, x: q.x, y: q.y, name: NAMES[id], rgb: COLORS[id].map((c) => Math.round(c * 255)), text: textOn(COLORS[id]), active: graph.active.has(id), visits: word.map((w, k) => (w === id ? k + 1 : 0)).filter(Boolean) }; }),
@@ -501,7 +510,7 @@ export function App() {
           {word.length === 0 && <span className="dim">Symbolic word</span>}
           {word.map((id, q) => (
             <span key={q} className={badSteps[q] ? 'bad' : ''}>
-              {q > 0 && (q === p && word.length > 1 ? <span className="now-mark" title="section: now">│now</span> : <span className="arrow">→</span>)}
+              {q > 0 && q === p && word.length > 1 && <span className="now-mark" title="the dot marks time zero: the section is crossed into this symbol (x₀)">.</span>}
               <Chip id={id} n={q + 1} onClick={q > 0 ? () => { setPresent(q); setWin(null); setPick(null); } : undefined} />
             </span>
           ))}
@@ -514,7 +523,7 @@ export function App() {
           {screen === 'traj' && <button className="primary" onClick={() => setScreen('man')}>Maneuvers →</button>}
           {screen === 'man' && <button onClick={() => setScreen('traj')}>← Back to trajectory</button>}
         </div>
-        <div className="hint">{hint} <span className="dim">C = {C.toFixed(4)}, G<sup>({graph.regime})</sup> · word: {word.map((i) => NAMES[i]).join(' ')}</span></div>
+        <div className="hint">{hint} <span className="dim">C = {C.toFixed(4)}, G<sup>({graph.regime})</sup> · word: {word.length > 1 ? dotted(word.map((i) => NAMES[i]), p) : word.map((i) => NAMES[i]).join(' ')}</span></div>
       </footer>
     </div>
   );

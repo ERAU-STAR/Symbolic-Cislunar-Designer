@@ -13,7 +13,7 @@ import { TSTAR_DAYS } from '../core/constants';
 import { buildModel, ovKey, epochInfo, MODEL_LABEL, type PhaseOverride, type EpochInfo } from '../core/modelSetup';
 import { makeDyn, type ModelKind, type ModelParams } from '../core/models';
 import { sectionOpts, type Slice } from '../core/icmap';
-import { classWord } from '../core/words';
+import { classWord, dotWord } from '../core/words';
 import { buildLegend, hatchCells, swatchBg, type Legend } from './palette';
 import { graphAt, NAMES } from '../core/symbols';
 import { regimeIndex } from '../core/constants';
@@ -133,7 +133,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
   // the word may not be admissible at a panel's C (a neck closes or a region splits)
   const wordOk = (c: number) => {
     const g = graphAt(regimeIndex(c)), w = [...[...userB].reverse(), ...user.slice(1)];
-    for (let q = anySrc ? 2 : 1; q < w.length; q++) if (!g.adj.get(w[q - 1])?.has(w[q])) return `${NAMES[w[q - 1]]} → ${NAMES[w[q]]} is not admissible here`;
+    for (let q = anySrc ? 2 : 1; q < w.length; q++) if (!g.adj.get(w[q - 1])?.has(w[q])) return `${NAMES[w[q - 1]]} ${NAMES[w[q]]} is not admissible here`;
     return '';
   };
   // reference: CR3BP for models, the value 0 for the other axes, else the first panel
@@ -258,7 +258,7 @@ export function CompareScreen({ C, user, userB, piece, win, slice, horizonDays, 
       if (i < 0 || j < 0 || i >= n || j >= n) return null;
       const k = displayIndex(st, i, j), r = k >= 0 ? st.res.get(k) : undefined;
       if (!r) return null;
-      return r.kind === 'traj' ? { word: classWord(Array.from(r.tokens!), r.status!, coarse), rgb: legend?.colorOf(r) } : { word: r.kind, rgb: legend?.colorOf(r) };
+      return r.kind === 'traj' ? { word: dotWord(classWord(Array.from(r.tokens!), r.status!, coarse), 1), rgb: legend?.colorOf(r) } : { word: r.kind, rgb: legend?.colorOf(r) };
     });
   }, [probe, states, coarse, legend, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 

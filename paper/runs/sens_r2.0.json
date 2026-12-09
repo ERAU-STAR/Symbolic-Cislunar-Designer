@@ -1,0 +1,18 @@
+{
+  "_help": "R_OUT sensitivity (closed region r = 2.0 instead of 2.5) at a few C. Run paper\\\\runs\\\\run_sens.bat; tables in paper/out/sens_r2.0. Compare with paper/out/all (r = 2.5): lunar rows and boundary fluxes should not change, P(X -> M) should scale like 1/R^2.",
+  "C": [
+    3.18,
+    3.11,
+    3.05,
+    3.0,
+    2.97
+  ],
+  "mode": "planar",
+  "zMax": 0,
+  "samples": 5000,
+  "horizonTU": 500,
+  "rOut": 2.0,
+  "merge": true,
+  "out": "paper/out/sens_r2.0",
+  "runId": ""
+}

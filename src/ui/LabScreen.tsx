@@ -5,7 +5,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   edgeSampler, edgeStats, mergeStats, CHUNK, parryAt, edgesAt, rowsOf, summaryRow, toCSV, addRun, nextRunId, newRunId, runSeed,
-  emptyLibrary, parseLibrary, symName, fluxBalance, mergeLibraries, fmtC, libraryDelta, serializeLibrary, libraryStats, libCs, findEntry, type EdgeStats, type Mode, type ProbLibrary,
+  emptyLibrary, parseLibrary, symName, fluxBalance, mergeLibraries, fmtC, libraryDelta, serializeLibrary, libraryStats, libCs, findEntry, R_OUT_DEFAULT, setROut, type EdgeStats, type Mode, type ProbLibrary,
 } from '../core/flux';
 import { aasCSVRows } from '../core/matrices';
 import { NAMES } from '../core/symbols';
@@ -35,6 +35,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
   const [horizon, setHorizon] = useState(500); // give up after this many TU without a new region
   const [zMax, setZMax] = useState(0);
   const [skipDone, setSkipDone] = useState(true);
+  const [rOutNew, setROutNew] = useState(R_OUT_DEFAULT); // radius of the closed region for a new (empty) library
   const [busy, setBusy] = useState('');
   const [running, setRunning] = useState(false);
   const [tab, setTab] = useState<'aas' | 'table'>('aas');
@@ -45,7 +46,9 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
     const Cs = parseCs(cText);
     if (!Cs.length) { setBusy('Enter C values, or fill the list with the range tool'); return; }
     stop.current = false; setRunning(true);
-    const out: ProbLibrary = lib && lib.entries.length ? lib : emptyLibrary(horizon);
+    const have = !!(lib && lib.entries.length);
+    try { setROut(have ? lib!.rOut : rOutNew); } catch (e) { setBusy((e as Error).message); setRunning(false); return; }
+    const out: ProbLibrary = have ? lib! : emptyLibrary(horizon);
     out.horizonTU = Math.max(out.horizonTU, horizon);
     const t0 = performance.now(), fresh = newRunId();
     try {
@@ -63,7 +66,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
             if (stop.current) { setBusy('stopped (finished C values are saved)'); return; }
             const part = edgeStats(sm, Math.min(CHUNK, samples - done), { horizonTU: horizon, seed, chunk: ch, run });
             st = st ? mergeStats(st, part) : part;
-            setBusy(`${mode} · C ${ic + 1}/${Cs.length} = ${fmtC(c)} · edge ${ie + 1}/${edges.length} ${symName(a)} → ${NAMES[b]} · ${Math.min(done + CHUNK, samples)}/${samples}`);
+            setBusy(`${mode} · C ${ic + 1}/${Cs.length} = ${fmtC(c)} · edge ${ie + 1}/${edges.length} ${symName(a)} . ${NAMES[b]} · ${Math.min(done + CHUNK, samples)}/${samples}`);
             await tick();
           }
           if (st && st.n) addRun(out, st, runId);
@@ -122,6 +125,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
         </div>
         <div className="dim">{parseCs(cText).length} C values</div>
         <label>samples / edge <input type="number" min={100} step={250} value={samples} onChange={(e) => setSamples(Math.max(100, +e.target.value))} /></label>
+        <label>closed region r ≤ R_OUT <input type="number" min={1.3} max={9} step={0.1} value={lib?.entries.length ? lib.rOut : rOutNew} disabled={!!lib?.entries.length} onChange={(e) => setROutNew(+e.target.value)} title={lib?.entries.length ? 'set by the library shown; to compute with another R_OUT, export your runs, reset, empty the library and start again' : 'radius of the closed interaction region for the new library (default 2.5)'} /></label>
         <label>give up after [TU] (1 TU = 4.35 d) <input type="number" min={10} step={50} value={horizon} onChange={(e) => setHorizon(Math.max(10, +e.target.value))} title="each sample is followed until it enters a new region; samples that have not after this long are left out" /></label>
         <div className="dim">Each sample is followed until it enters a new region. Samples still in the same region after this time are left out and reported.</div>
         <label className="chk"><input type="checkbox" checked={skipDone} onChange={(e) => setSkipDone(e.target.checked)} /> only edges without data (off: add a new run with new samples to every edge of every listed C)</label>
@@ -181,7 +185,7 @@ export function LabScreen({ C, lib, setLib, shipped, mode, setMode }: Props) {
                   const first = i === 0 || tbl[i - 1].src !== r.src || tbl[i - 1].tgt !== r.tgt;
                   return (
                     <tr key={i} className={first ? 'first' : ''}>
-                      <td>{first ? `${r.src} → ${r.tgt}` : ''}</td><td>{first ? r.flux.toFixed(4) : ''}</td><td>{first ? r.n : ''}</td>
+                      <td>{first ? `${r.src} . ${r.tgt}` : ''}</td><td>{first ? r.flux.toFixed(4) : ''}</td><td>{first ? r.n : ''}</td>
                       <td>{r.next}</td><td>{(100 * r.P).toFixed(1)}%</td><td>{(100 * r.ci95).toFixed(1)}</td>
                       <td>{Number.isFinite(r.Pparry) ? `${(100 * r.Pparry).toFixed(1)}%` : '–'}</td><td>{r.inGraph ? '' : 'no'}</td>
                     </tr>

@@ -15,19 +15,21 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import {
   symName,
   edgeSampler, edgeStatsChunked, parryAt, rowsOf, summaryRow, edgesAt, addRun, nextRunId, newRunId, runSeed, emptyLibrary, parseLibrary,
-  serializeLibrary, toCSV, libCs, fluxBalance, R_OUT, type Mode, type ProbLibrary,
+  serializeLibrary, toCSV, libCs, fluxBalance, R_OUT, R_OUT_DEFAULT, setROut, type Mode, type ProbLibrary,
 } from '../src/core/flux';
 import { aasCSVRows } from '../src/core/matrices';
 import { NAMES } from '../src/core/symbols';
 
 const cfgPath = process.argv[2] ?? 'paper/config.json';
-const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as { C: number[]; mode?: Mode; zMax?: number; samples: number; horizonTU: number; runId?: string; merge?: boolean; out: string };
+const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as { C: number[]; mode?: Mode; zMax?: number; samples: number; horizonTU: number; rOut?: number; runId?: string; merge?: boolean; out: string };
 const mode: Mode = cfg.mode ?? 'planar';
 mkdirSync(cfg.out, { recursive: true });
 const libPath = `${cfg.out}/edge_prob_all.json`;
+setROut(cfg.rOut ?? R_OUT_DEFAULT); // radius of the closed region ("rOut" in the config, default 2.5)
 let lib: ProbLibrary = emptyLibrary(cfg.horizonTU);
 if (cfg.merge !== false && existsSync(libPath)) {
   lib = parseLibrary(JSON.parse(readFileSync(libPath, 'utf8')));
+  if (lib.rOut !== R_OUT) { console.error(`${libPath} was computed with rOut = ${lib.rOut}, this config has ${R_OUT}: use another "out" folder`); process.exit(1); }
   lib.horizonTU = Math.max(lib.horizonTU, cfg.horizonTU);
   console.log(`adding to ${libPath} (${lib.entries.length} edges)`);
 }

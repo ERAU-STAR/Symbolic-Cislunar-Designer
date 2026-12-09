@@ -75,6 +75,7 @@
   "zMax": 0,
   "samples": 5000,
   "horizonTU": 500,
+  "rOut": 2.5,
   "merge": false,
   "out": "paper/out/part7",
   "runId": ""

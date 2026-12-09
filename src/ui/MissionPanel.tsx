@@ -126,7 +126,7 @@ export function MissionPanel({ mission, setMission, current, onUse, onBurn, fit,
                   <tr key={q} className={current && current.jd === c.jd ? 'cur' : ''}>
                     <td>{c.piece ? <button className="primary" disabled={!!appBusy} onClick={() => onUse(c, withBurns)}>Use</button> : <span className="dim" title="this crossing is not on a section boundary piece at its C">–</span>}</td>
                     <td>{tdbToIso(c.jd).replace('T', ' ')}</td>
-                    <td>{chip(c.src)} → {chip(c.tgt)}</td>
+                    <td>{chip(c.src)} . {chip(c.tgt)}</td>
                     <td>{c.C.toFixed(4)}</td>
                     <td>{Number.isFinite(c.s) ? c.s.toFixed(3) : '–'}</td>
                     <td>{c.psi2.toFixed(2)}°</td>
