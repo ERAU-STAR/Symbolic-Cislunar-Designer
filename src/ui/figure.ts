@@ -23,6 +23,7 @@ export interface FigStyle {
   view: 'earth-moon' | 'moon' | 'fit'; // trajectory figures
   regions: 'color' | 'pale' | 'none';
   labels: boolean; // region names (trajectory figures)
+  labelMin?: number; // smallest region (share of the plot's pixels) that gets a name; default 0.004
   allClasses: boolean; // maps: every class its own color (no "Other"), whatever the screen's class count
   legendMax: number; // maps: classes listed in the legend (0 = all); the others stay colored and are counted in a note
   legendOrder: 'area' | 'color' | 'name'; // maps: order of the classes in the legend
@@ -411,7 +412,7 @@ export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, s
     const acc = new Map<number, [number, number, number]>();
     for (let k = 0; k < R.label.length; k++) { const l = R.label[k]; if (!l) continue; const a = acc.get(l) ?? [0, 0, 0]; a[0] += k % nx; a[1] += Math.floor(k / nx); a[2]++; acc.set(l, a); }
     for (const [l, [sx2, sy2, n]] of acc) {
-      if (n < nx * ny * 0.004) continue;
+      if (n < nx * ny * (st.labelMin ?? 0.004)) continue;
       let ci = Math.round(sx2 / n), cj = Math.round(sy2 / n);
       if (R.label[cj * nx + ci] !== l) {
         let best = Infinity;

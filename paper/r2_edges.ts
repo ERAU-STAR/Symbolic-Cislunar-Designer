@@ -71,7 +71,7 @@ writeFileSync(`${cfg.out}/edge_summary.csv`, toCSV(summary));
 writeFileSync(`${cfg.out}/aas_figures.csv`, toCSV(aas));
 writeFileSync(`${cfg.out}/flux_balance.csv`, toCSV(balance));
 const zs = balance.map((r) => Math.abs(r.z as number)).filter(Number.isFinite);
-if (zs.length) text.push('', `flux balance (flux_balance.csv): ${zs.length} region -> outcome pairs, largest deviation ${Math.max(...zs).toFixed(1)} sigma, ${zs.filter((z) => z > 3).length} above 3 sigma (expected about ${(0.0027 * zs.length).toFixed(1)})`);
+if (zs.length) text.push('', `flux balance (flux_balance.csv): ${zs.length} region . outcome pairs, largest deviation ${Math.max(...zs).toFixed(1)} sigma, ${zs.filter((z) => z > 3).length} above 3 sigma (expected about ${(0.0027 * zs.length).toFixed(1)})`);
 text.push('', 'h_top = log2 lambda of the graph (sinks: E_C, M_C absorbing). h_flux: entropy rate of the next region under the flux (invariant) measure; 2^h = effective branches per transition.',
   `total ${((Date.now() - t00) / 1000).toFixed(0)} s`);
 writeFileSync(`${cfg.out}/summary.txt`, text.join('\n') + '\n');

@@ -34,7 +34,7 @@ export const PRESETS: Record<string, Spec> = {
     window: { p1a: 168, p1b: 226, p2a: 358, p2b: 408 }, horizon_days: 30, resolution: { base: 16, levels: 4 }, points_psi1: [183, 197, 211], after_days: 3, width_mm: 180, font_pt: 7 },
   // the user's choice (2026-11-29): Earth side -> one loop around the Moon -> back to the Earth side
   loop: { name: 'figure1_lunar_loop', C: 3.11, word: ['E_R', 'M_L', 'M_B1', 'M_B2', 'M_T2', 'M_T1', 'M_L', 'E_R'], section: ['E_R', 'M_L'],
-    window: { p1a: 170, p1b: 217, p2a: 365, p2b: 420 }, horizon_days: 30, resolution: { base: 16, levels: 4 }, after_days: 2, width_mm: 180, font_pt: 7 },
+    window: { p1a: 176, p1b: 211, p2a: 372, p2b: 405 }, horizon_days: 30, resolution: { base: 16, levels: 6 }, after_days: 2, width_mm: 180, font_pt: 7 },
 };
 const presetKey = new URLSearchParams(location.search).get('preset') ?? 'loop';
 export const SPEC: Spec = PRESETS[presetKey] ?? PRESETS.loop;
@@ -85,7 +85,7 @@ async function make(say: (s: string) => void) {
     return { s0, x: P.map((q) => q[0]), y: P.map((q) => q[1]), word: D.names.slice(0, ok ? L : L + 1), days: ok ? tDone * TSTAR_DAYS : NaN, full: D.names, ok };
   });
   say('drawing…');
-  const half = (SPEC.width_mm - 4) / 2, base: FigStyle = { ...STYLE0, fontPt: SPEC.font_pt, widthMm: half, legend: 'below', title: '', lines: true, pick: false, marks: false, labels: true };
+  const half = (SPEC.width_mm - 4) / 2, base: FigStyle = { ...STYLE0, fontPt: SPEC.font_pt, widthMm: half, legend: 'below', title: '', lines: true, pick: false, marks: false, labels: true, labelMin: 0.0003 };
   const req = dotted(SPEC.word, 1);
   // a. regions and symbols
   const A = trajFigure({ C, x: [], y: [], start: 0, wordLine: `CR3BP, C = ${C.toFixed(2)}, planar: z_0 = 0, v_z,0 = 0` }, { ...base, view: 'earth-moon', regions: 'color', legend: 'none' }, NAMES);
