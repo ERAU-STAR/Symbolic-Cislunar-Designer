@@ -16,33 +16,8 @@ const at = (C: number) => lib.entries.filter((e) => e.mode === 'planar' && Math.
 const Cs = libCs(lib, 'planar');
 const ix = (id: number) => ORDER.indexOf(id);
 
-// ---------------------------------------------------------------- SVG helpers (units: mm; font sizes in pt)
-const PT = 0.3528;
-const FAMILY = "'Liberation Sans', Arial, Helvetica, sans-serif";
-const f = (v: number) => (Math.round(v * 1000) / 1000).toString();
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/** text with region symbols X_Y (and X_Y*) set with subscripts (and a superscript star); shifts in mm */
-function richText(x: number, y: number, s: string, o: { size: number; anchor?: string; bold?: boolean; fill?: string; rot?: number }) {
-  const fs = o.size * PT, sub = 0.3 * fs, sup = -0.42 * fs;
-  let body = '', cur = 0; // current baseline offset
-  const span = (t: string, off: number, small = false) => { const dy = off - cur; cur = off; return `<tspan dy="${f(dy)}"${small ? ' font-size="72%"' : ''}>${esc(t)}</tspan>`; };
-  for (const p of s.split(/(\b[A-Z]_[A-Z0-9]+\*?|\bX\*|\bh_(?:top|mem)|2\^h(?:_mem)?)/)) {
-    if (!p) continue;
-    const m = /^([A-Z])(?:_([A-Z0-9]+))?(\*?)$/.exec(p), hm = /^h_(top|mem)$/.exec(p), pw = /^2\^h(_mem)?$/.exec(p);
-    if (m && (m[2] || m[3])) { body += span(m[1], 0); if (m[2]) body += span(m[2], sub, true); if (m[3]) body += span('*', sup, true); }
-    else if (hm) { body += span('h', 0) + span(hm[1], sub, true); }
-    else if (pw) { body += span('2', 0) + span('h', sup, true); if (pw[1]) body += `<tspan dy="${f(0.2 * fs)}" font-size="52%">mem</tspan>`, cur += 0.2 * fs; }
-    else body += span(p, 0);
-  }
-  const tr = o.rot ? ` transform="rotate(${o.rot} ${f(x)} ${f(y)})"` : '';
-  return `<text x="${f(x)}" y="${f(y)}" font-size="${f(fs)}" text-anchor="${o.anchor ?? 'start'}"${o.bold ? ' font-weight="bold"' : ''} fill="${o.fill ?? '#111'}"${tr} xml:space="preserve">${body}</text>`;
-}
-const T = (x: number, y: number, s: string, size: number, o: { anchor?: string; bold?: boolean; fill?: string; rot?: number } = {}) => richText(x, y, s, { size, ...o });
-const rect = (x: number, y: number, w: number, h: number, fill: string, extra = '') => `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${fill}"${extra}/>`;
-const line = (x1: number, y1: number, x2: number, y2: number, stroke: string, w = 0.2, extra = '') => `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${stroke}" stroke-width="${f(w)}"${extra}/>`;
-const svgDoc = (W: number, H: number, body: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="${FAMILY}">${body}</svg>`;
-const panel = (x: number, y: number, l: string) => T(x, y, l, 8, { bold: true });
+import { PT, f, richText, T, rect, line, svgDoc, panel } from './svgkit';
+
 
 /** turbo color map, starting at its blue end (no near-black cells for probabilities close to 0) */
 function turbo(x: number) {
@@ -149,7 +124,7 @@ const say = (s: string) => { num.push(s); };
   const W = 180;
   const all = Cs.map((c) => empirical(at(c), c)).sort((a, b) => b.C - a.C);
   const cHi = 3.25, cLo = 2.95;
-  const k0 = hTopCurve(false, cHi, cLo, 1201), k1 = hTopCurve(true, cHi, cLo, 1201);
+  const k1 = hTopCurve(true, cHi, cLo, 1201);
   let s = '';
   // line chart helper: x = C (high C left: energy increases to the right)
   function chart(x0: number, y0: number, w: number, h: number, yLo: number, yHi: number, yTicks: number[], yLabel: string,
@@ -174,22 +149,20 @@ const say = (s: string) => { num.push(s); };
   const hp = 62;
   const thr = (pts: { C: number; v: number }[]) => pts.map((p) => ({ x: p.C, y: p.v }));
   s += panel(0, 3, 'a') + chart(2, 2, 88, hp, 0, 2.6, [0, 0.5, 1, 1.5, 2, 2.5], 'bits per transition', [
-    { pts: thr(k0.map((p) => ({ C: p.C, v: p.h }))), color: '#9ca3af', dash: '1 0.8' },
     { pts: thr(k1.map((p) => ({ C: p.C, v: p.h }))), color: '#374151' },
     { pts: all.map((e) => ({ x: e.C, y: e.hBits })), color: '#1d4ed8', width: 0.45 },
-    { pts: all.map((e) => ({ x: e.C, y: e.hMemBits })), color: '#60a5fa', dash: '1.4 0.8', width: 0.45 },
+    { pts: all.map((e) => ({ x: e.C, y: e.hMemBits })), color: '#60a5fa', width: 0.45 },
   ], [
-    { name: 'h_top, graph', color: '#9ca3af', dash: '1 0.8' }, { name: 'h_top, graph with sinks', color: '#374151' },
-    { name: 'h, trajectories', color: '#1d4ed8' }, { name: 'h_mem, one previous region', color: '#60a5fa', dash: '1.4 0.8' },
+    { name: 'h_top, graph (E_C, M_C as sinks)', color: '#374151' },
+    { name: 'h, trajectories', color: '#1d4ed8' }, { name: 'h_mem, one previous region', color: '#60a5fa' },
   ]);
   s += panel(92, 3, 'b') + chart(94, 2, 84, hp, 1, 5.6, [1, 2, 3, 4, 5], 'branches per transition', [
-    { pts: thr(k0.map((p) => ({ C: p.C, v: p.lambda }))), color: '#9ca3af', dash: '1 0.8' },
     { pts: thr(k1.map((p) => ({ C: p.C, v: p.lambda }))), color: '#374151' },
     { pts: all.map((e) => ({ x: e.C, y: e.branches })), color: '#1d4ed8', width: 0.45 },
-    { pts: all.map((e) => ({ x: e.C, y: 2 ** e.hMemBits })), color: '#60a5fa', dash: '1.4 0.8', width: 0.45 },
+    { pts: all.map((e) => ({ x: e.C, y: 2 ** e.hMemBits })), color: '#60a5fa', width: 0.45 },
   ], [
-    { name: 'λ, graph', color: '#9ca3af', dash: '1 0.8' }, { name: 'λ, graph with sinks', color: '#374151' },
-    { name: '2^h, trajectories', color: '#1d4ed8' }, { name: '2^h_mem', color: '#60a5fa', dash: '1.4 0.8' },
+    { name: 'λ, graph (E_C, M_C as sinks)', color: '#374151' },
+    { name: '2^h, trajectories', color: '#1d4ed8' }, { name: '2^h_mem', color: '#60a5fa' },
   ]);
   // c: entropy per interface at C0
   const e = empirical(at(C0), C0), tp = topological(C0, true);

@@ -1,0 +1,18 @@
+{
+  "_help": "R_OUT sensitivity (closed region r = 3.0 instead of the Hill radius 3.91) at a few C. Run paper\\\\runs\\\\run_sens.bat; tables in paper/out/sens_r3.0. Compare with paper/out/all (npx tsx paper/compare_rout.ts): boundary fluxes of the Earth and Moon edges and the Earth/Moon rows should not change; the circle inflow scales like 2 R int v dtheta.",
+  "C": [
+    3.18,
+    3.11,
+    3.05,
+    3.0,
+    2.97
+  ],
+  "mode": "planar",
+  "zMax": 0,
+  "samples": 5000,
+  "horizonTU": 500,
+  "rOut": 3.0,
+  "merge": true,
+  "out": "paper/out/sens_r3.0",
+  "runId": ""
+}

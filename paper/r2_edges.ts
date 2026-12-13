@@ -25,7 +25,7 @@ const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as { C: number[]; mode?: M
 const mode: Mode = cfg.mode ?? 'planar';
 mkdirSync(cfg.out, { recursive: true });
 const libPath = `${cfg.out}/edge_prob_all.json`;
-setROut(cfg.rOut ?? R_OUT_DEFAULT); // radius of the closed region ("rOut" in the config, default 2.5)
+setROut(cfg.rOut ?? R_OUT_DEFAULT); // radius of the closed region ("rOut" in the config, default 3.91, the Hill radius)
 let lib: ProbLibrary = emptyLibrary(cfg.horizonTU);
 if (cfg.merge !== false && existsSync(libPath)) {
   lib = parseLibrary(JSON.parse(readFileSync(libPath, 'utf8')));

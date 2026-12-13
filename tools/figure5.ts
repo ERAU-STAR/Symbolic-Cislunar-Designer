@@ -84,18 +84,19 @@ async function make(say: (s: string) => void) {
   const cs = out.map((o) => trajFigure({ C: o.c.C, x: o.runs[5].x, y: o.runs[5].y, start: 0, noExtraLegend: true,
     extra: o.runs.map((r) => ({ x: r.x, y: r.y, color: MCOL[r.kind], label: SHORT[r.kind] })),
     notes: o.runs.map((r) => ({ text: `${SHORT[r.kind]}: ${r.word}`, color: MCOL[r.kind] })) }, { ...base, view: 'moon', regions: 'pale', legend: 'none' }, NAMES));
-  cs.forEach((C, k) => parts.push({ svg: C, x: k * (C.W + gap), y, letter: k === 0 ? String.fromCharCode(97 + out.length) : undefined }));
   const fig = compose(parts);
+  // the six-model itineraries as a separate figure, one panel per mission
+  const figC = compose(cs.map((C, k) => ({ svg: C, x: k * (C.W + gap), y: 0, letter: String.fromCharCode(97 + k) })));
   const record = { figure: 'missions', app_version: APP_VERSION, horizon_days: DAYS, missions: out.map((o) => ({ mission: o.ms, entry: { jd_tdb: o.c.jd, iso_tdb: tdbToIso(o.c.jd), psi1_deg: o.c.s, psi2_deg: o.c.psi2, z: o.c.z, psi3_deg: o.c.psi3, C_ref: o.c.C, section: o.c.piece!.shape.id },
     itineraries: Object.fromEntries(o.runs.map((r) => [r.kind, { word: r.full, status: r.status, class_end_days: +r.days.toFixed(3) }])), burns: o.burns })) };
-  return { fig, record };
+  return { fig, figC, record };
 }
 
 const msg = document.getElementById('msg')!;
 (window as unknown as { makeFigure5: () => Promise<unknown> }).makeFigure5 = async () => {
   const r = await make((s) => { msg.textContent = s; console.log(s); });
   document.getElementById('out')!.innerHTML = r.fig.toString();
-  for (const f of ['pdf', 'png', 'svg'] as const) await exportFigure(r.fig, f, 'missions', 600);
+  for (const f of ['pdf', 'png', 'svg'] as const) { await exportFigure(r.fig, f, 'missions', 600); await exportFigure(r.figC, f, 'missions-models', 600); }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r.record, null, 1)], { type: 'application/json' })); a.download = 'missions.json'; a.click();
   msg.textContent = 'done';
   return r.record.missions.map((m) => ({ mission: m.mission.label, entry: m.entry, it: m.itineraries }));

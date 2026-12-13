@@ -1,7 +1,7 @@
-// R_OUT sensitivity: compares libraries computed with other R_OUT (paper/runs/run_sens.bat) with the main one (2.5),
+// R_OUT sensitivity: compares libraries computed with other R_OUT (paper/runs/run_sens.bat) with the main one (Hill radius 3.91),
 // and prints the flux-balance mean z of the main library over all its C.
 //   npx tsx paper/compare_rout.ts [base.json] [sens.json ...]
-// defaults: paper/out/all/edge_prob_all.json  paper/out/sens_r2.0/edge_prob_all.json  paper/out/sens_r3.9/edge_prob_all.json
+// defaults: paper/out/all/edge_prob_all.json  paper/out/sens_r2.5/edge_prob_all.json  paper/out/sens_r3.0/edge_prob_all.json
 // The text is also written to paper/out/rout_compare.txt.
 // Expected: boundary fluxes F(i . j) and P(k | i . j) of edges into Earth and Moon regions do not depend on R_OUT
 // (those regions lie inside r < 1.32); the circle's input flux grows ~R_OUT^2, so P(X . M) falls ~1/R_OUT^2, and the
@@ -13,7 +13,7 @@ import { NAMES, ID } from '../src/core/symbols';
 
 const args = process.argv.slice(2);
 const basePath = args[0] ?? 'paper/out/all/edge_prob_all.json';
-const sensPaths = args.length > 1 ? args.slice(1) : ['paper/out/sens_r2.0/edge_prob_all.json', 'paper/out/sens_r3.9/edge_prob_all.json'];
+const sensPaths = args.length > 1 ? args.slice(1) : ['paper/out/sens_r2.5/edge_prob_all.json', 'paper/out/sens_r3.0/edge_prob_all.json'];
 const out: string[] = [];
 const say = (s = '') => { console.log(s); out.push(s); };
 const load = (p: string): ProbLibrary => parseLibrary(JSON.parse(readFileSync(p, 'utf8')));
@@ -45,7 +45,7 @@ say(`base: ${basePath}  (R_OUT ${base.rOut}, ${libCs(base, 'planar').length} C)`
 for (const sp of sensPaths) {
   if (!existsSync(sp)) { say(`\n(missing: ${sp})`); continue; }
   const sens = load(sp), R = sens.rOut, scale = (base.rOut / R) ** 2;
-  say(`\n==== ${sp}: R_OUT ${R} vs ${base.rOut}   (1/R^2 law: factor ${scale.toFixed(3)} on P(X . M))`);
+  say(`\n==== ${sp}: R_OUT ${R} vs ${base.rOut}   (R^2 reference: ${scale.toFixed(3)})`);
   for (const C of libCs(sens, 'planar')) {
     const A = at(base, C), B = at(sens, C);
     if (!A.length) { say(`C ${C}: not in the base library`); continue; }
@@ -79,7 +79,7 @@ for (const sp of sensPaths) {
     const wg = (e: ReturnType<typeof empirical>, set: number[]) => set.reduce((s, id) => s + e.w[ix(id)], 0);
     const Xs = [ID.XL, ID.XT, ID.XB], Es = [ID.ET, ID.EB, ID.ER, ID.EC], Ms = [...MOON, ID.MC];
     say(`C ${C}`);
-    say(`  boundary flux, Earth/Moon edges: largest change ${pct(fMax)}${fWorst ? ` (${fWorst})` : ''}   exterior-exterior edges x${(xxB / xxA).toFixed(3)}   circle input x${(inB / inA).toFixed(3)} (R^2 law x${(1 / scale).toFixed(3)})`);
+    say(`  boundary flux, Earth/Moon edges: largest change ${pct(fMax)}${fWorst ? ` (${fWorst})` : ''}   exterior-exterior edges x${(xxB / xxA).toFixed(3)}   circle input x${(inB / inA).toFixed(3)} (R^2 x${(1 / scale).toFixed(3)})`);
     say(`  P(k | edge) into Earth/Moon regions: ${nz} values, ${n3} > 3 sigma (${(nz * 0.0027).toFixed(1)} expected), max ${zMax.toFixed(1)} sigma${zWorst ? ` (${zWorst})` : ''}`);
     say(`  P(X . M):  ${Xs.map((x) => `${NAMES[x]} ${pct(toMoon(eA, x))} -> ${pct(toMoon(eB, x))} (x${(toMoon(eB, x) / toMoon(eA, x)).toFixed(3)})`).join('   ')}`);
     say(`  P(escape): ${Xs.map((x) => `${NAMES[x]}* ${pct(eA.Pout[ix(x)])} -> ${pct(eB.Pout[ix(x)])}`).join('   ')}`);

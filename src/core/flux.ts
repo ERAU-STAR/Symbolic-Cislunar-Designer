@@ -16,8 +16,9 @@
 // merging is idempotent.
 //
 // Closed interaction region (since v2.1). The exterior regions are unbounded, so their flux has no natural limit.
-// The region is closed at the circle r = R_OUT = 2.5 about the barycenter (in the x-y plane; ~960 000 km, inside the
-// Earth's Hill sphere 3.9): a trajectory that leaves it ends with OUT, like an impact. Every place where trajectories
+// The region is closed at the circle r = R_OUT about the barycenter (in the x-y plane), by default the Hill radius of
+// the Earth-Moon system with respect to the Sun, 3.91 (1.50 million km), where the solar tide equals the Earth's
+// attraction and the CR3BP ceases to apply: a trajectory that leaves it ends with OUT, like an impact. Every place where trajectories
 // leave is also a place where they come in, with the same flux, so the inputs are sampled as edges too:
 //   OUT -> X_*            from the circle r = R_OUT inward,
 //   E_C -> E_T, E_B, E_R  from the Earth's surface (launches), M_C -> M_T1, M_T2, M_B1, M_B2 from the Moon's.
@@ -34,8 +35,10 @@ import { classify } from './partition';
 export const STAY = 0; // next-symbol code: no new region before the horizon
 export const NONE = 0; // previous-symbol code: no earlier region within the horizon
 export const OUT = ID_OUT; // next / previous symbol: beyond R_OUT (left, or came from outside the interaction region)
-/** default radius of the closed interaction region; set per library / run with setROut (sensitivity studies) */
-export const R_OUT_DEFAULT = 2.5;
+/** default radius of the closed interaction region: the Hill radius of the Earth-Moon system with respect to the Sun,
+ *  a (G(M_E + M_M) / (3 G M_S))^(1/3) = 1 502 670 km = 3.909 Earth-Moon distances, rounded; set per library / run with
+ *  setROut (sensitivity studies). Libraries before v2.3 used 2.5. */
+export const R_OUT_DEFAULT = 3.91;
 export let R_OUT = R_OUT_DEFAULT;
 /** change R_OUT (all later samplers, propagations and libraries use it) */
 export function setROut(r: number) {

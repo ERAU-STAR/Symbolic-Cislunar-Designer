@@ -345,12 +345,12 @@ with the graph's maximum-entropy (Parry) reference of AAS 27-530.
   E_C / M_C, or leave the interaction region. Samples that have not done any of these after the limit (default
   500 TU) are left out and reported as unresolved.
 - **Closed interaction region** (since v2.1): the exterior regions are unbounded, so the region is closed at the
-  circle r = R_OUT about the barycenter (default 2.5, ~960 000 km; the structure of the partition ends at r ≈ 1.32,
-  the Earth's Hill sphere is at 3.9). R_OUT is stored in the library file; a new library can use another value
-  (Lab field "closed region r ≤ R_OUT", or `"rOut"` in a paper config), and libraries with different R_OUT are not
-  merged. The boundary fluxes F(i . j) and the lunar rows do not depend on R_OUT; the input flux from the circle
-  grows roughly like R_OUT² (longer circle, higher speed there), so the exterior rows (P(X . M) roughly ∝
-  1/R_OUT²), the weights w and the entropy rate h depend on it. Leaving it is an outcome, written with a star like an impact: X_L*, X_T*, X_B* for the
+  circle r = R_OUT about the barycenter, by default the Hill radius of the Earth–Moon system with respect to the Sun,
+  3.91 (1.50 million km), where the solar tide equals the Earth's attraction and the CR3BP ceases to apply (libraries
+  before v2.3 used 2.5; the structure of the partition ends at r ≈ 1.32). R_OUT is stored in the library file; a new
+  library can use another value (Lab field "closed region r ≤ R_OUT", or `"rOut"` in a paper config), and libraries
+  with different R_OUT are not merged. The boundary fluxes F(i . j) and the Earth and Moon rows do not depend on R_OUT;
+  the inflow through the circle, 2 R ∫ v dθ, does, and with it the exterior rows, the weights w and the entropy rate h. Leaving it is an outcome, written with a star like an impact: X_L*, X_T*, X_B* for the
   exterior region it leaves from (E_C*, M_C*: impacts; a star marks the end of a trajectory; in the matrix one column
   X*). Where trajectories leave, others come in with the same flux, so the inputs are sampled as edges too: X* . X_L /
   X_T / X_B from the circle, and

@@ -128,7 +128,7 @@ const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2
 const norm = (a: number[]) => Math.sqrt(dot(a, a));
 
 /** Moon state from an hourly table by cubic Hermite */
-function moonFrom(E: { jdStart: number; n: number; tab: Float64Array }, jd: number) {
+export function moonFrom(E: { jdStart: number; n: number; tab: Float64Array }, jd: number) {
   const s = (jd - E.jdStart) * 24, k = Math.max(0, Math.min(E.n - 2, Math.floor(s))), u = s - k, h = 3600;
   const o0 = 12 * k, o1 = o0 + 12, r = [0, 0, 0], v = [0, 0, 0];
   const h00 = 2 * u ** 3 - 3 * u ** 2 + 1, h10 = u ** 3 - 2 * u ** 2 + u, h01 = -2 * u ** 3 + 3 * u ** 2, h11 = u ** 3 - u ** 2;
