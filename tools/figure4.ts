@@ -5,7 +5,7 @@
 import { runMap, displayIndex, type MapState } from '../src/core/mapEngine';
 import { edgePieces, widest, pieceWindow } from '../src/core/boundary';
 import { sectionOpts } from '../src/core/icmap';
-import { NAMES, COLORS } from '../src/core/symbols';
+import { NAMES } from '../src/core/symbols';
 import { TSTAR_DAYS } from '../src/core/constants';
 import { buildModel, epochInfo } from '../src/core/modelSetup';
 import { makeDyn, type ModelKind } from '../src/core/models';
@@ -15,6 +15,8 @@ import { mapFigure, exportFigure, loadFonts, STYLE0, type FigStyle } from '../sr
 import type { LegendItem } from '../src/ui/figure';
 import { panelOf, legendItems, countsOf } from '../src/ui/figData';
 import { APP_VERSION } from '../src/core/record';
+import { endingPalette } from './endingColors';
+const DESIGN = 'E_R M_L M_B1 M_B2 M_T2 M_T1 M_L E_R';
 
 const q = new URLSearchParams(location.search);
 const SPEC = {
@@ -22,7 +24,7 @@ const SPEC = {
   horizon_days: +(q.get('days') ?? 30), base: 12, levels: +(q.get('levels') ?? 5), maxClasses: 16,
   /** psi1 / psi2 window [deg]: the lunar part of the section (the rest is the direct return E_R . M_L E_R) */
   window: (q.get('win') ?? '162,224,362,432').split(',').map(Number),
-  ladder: { dC: 0.0025, n: +(q.get('ladder') ?? 12) }, // CR3BP maps at C +- n dC
+  ladder: { dC: 0.0025, n: +(q.get('ladder') ?? 0) }, // CR3BP maps at C +- n dC
   width_mm: 180, font_pt: 7,
 };
 const KINDS: ModelKind[] = ['cr3bp', 'er3bp', 'hr4bp', 'qhr4bp_ecc', 'qhr4bp_inc', 'hfem'];
@@ -81,36 +83,26 @@ async function make(say: (s: string) => void) {
     return { model: kind, at_C_ref_pct: curve.find((c) => Math.abs(c.C - C) < 1e-9)?.pct ?? null, best_C: best.C, best_pct: best.pct, at_ladder_end: best.C === ladder[0].C || best.C === ladder[ladder.length - 1].C, curve };
   });
   const st: FigStyle = { ...STYLE0, widthMm: SPEC.width_mm, fontPt: SPEC.font_pt, legend: 'below', title: '', allClasses: false, legendMax: SPEC.maxClasses, legendOrder: 'area' };
-  // every class its own shade, the hue set by where the class ends (its last symbol)
-  const ending = (w: string) => { const t = w.split(' ').filter(Boolean); return t[t.length - 1] ?? ''; };
-  const FAM: { test: (e: string) => boolean; name: string; rgb: number[] }[] = [
-    { test: (e) => e === 'E_R', name: 'returns to E_R', rgb: COLORS[idOf('E_R')].map((v) => Math.round(255 * v)) },
-    { test: (e) => e === 'E_T' || e === 'E_B', name: 'returns to E_T / E_B', rgb: [240, 150, 150] },
-    { test: (e) => e === 'E_C*', name: 'Earth impact, E_C*', rgb: [90, 0, 0] },
-    { test: (e) => e === 'X_T', name: 'leaves to X_T', rgb: [250, 215, 60] },
-    { test: (e) => e === 'X_B', name: 'leaves to X_B', rgb: [200, 150, 0] },
-    { test: (e) => e === 'M_C*', name: 'Moon impact, M_C*', rgb: [120, 120, 120] },
-    { test: (e) => e === 'M_*', name: 'still lunar at the horizon', rgb: [51, 110, 225] },
-    { test: () => true, name: 'other ending', rgb: [150, 90, 180] },
+  // CR3BP maps at the effective Jacobi constants quoted in the text, with their agreement (cells accessible in at
+  // least one map, as in the ladder) with the models they stand for
+  const EXTRA = [{ C: 3.095, for: ['qhr4bp_ecc', 'hfem'] }, { C: 3.1, for: ['er3bp'] }, { C: 3.1075, for: ['hr4bp', 'qhr4bp_inc'] }] as const;
+  const extra = [];
+  for (const e of EXTRA) {
+    const r = await run('cr3bp', e.C, `CR3BP C = ${e.C}`), K = keysOf(r.st, lg);
+    extra.push({ C: e.C, st: r.st, keys: K, agree: Object.fromEntries(e.for.map((m) => [m, agree(keys[KINDS.indexOf(m as ModelKind)], K)])), for: e.for });
+  }
+  // every class its own shade, the hue set by where the class ends; the design itinerary of Fig. 1 in green
+  const pal = endingPalette([...keys, ...extra.map((e) => e.keys)], { test: (w) => w === DESIGN, label: `design itinerary of Fig. 1, ${DESIGN.replace(' ', ' . ')}` });
+  const colorBy = (K: (string | null)[], n: number) => (i: number, j: number) => { const x = K[j * n + i]; return x && pal.colorOf.has(x) ? pal.colorOf.get(x)! : null; };
+  const panels = [
+    ...states.map((s, k) => panelOf(s, lg, { title: `${SHORT[KINDS[k]]}${KINDS[k] === 'hfem' ? ' (reference)' : ` · ${pct[k].toFixed(0)} % same as HFEM`}` }, colorBy(keys[k], s.n1))),
+    ...extra.map((e) => panelOf(e.st, lg, { title: `CR3BP, C = ${e.C.toFixed(4)} · C_eff of ${e.for.map((m) => SHORT[m]).join(', ')}` }, colorBy(e.keys, e.st.n1))),
   ];
-  const famOf = (w: string) => FAM.findIndex((F) => F.test(ending(w)));
-  const area = new Map<string, number>();
-  for (const K of keys) for (const x of K) if (x && !NOT_TRAJ.has(x)) area.set(x, (area.get(x) ?? 0) + 1);
-  const SH = [0, 0.35, -0.35, 0.6, -0.55, 0.18, -0.18, 0.48, -0.45, 0.25, -0.25, 0.7, -0.65];
-  const shadeOf = (c: number[], t: number) => (t < 0 ? c.map((v) => v + (255 - v) * -t) : c.map((v) => v * (1 - 0.65 * t))).map(Math.round);
-  const colorOf = new Map<string, number[]>(), nFam = FAM.map(() => 0);
-  for (const [w] of [...area].sort((a, b) => b[1] - a[1])) { const f = famOf(w); colorOf.set(w, shadeOf(FAM[f].rgb, SH[nFam[f] % SH.length])); nFam[f]++; }
-  const cellColor = (k: number) => (i: number, j: number) => { const x = keys[k][j * states[k].n1 + i]; return x && colorOf.has(x) ? colorOf.get(x)! : null; };
-  const panels = states.map((s, k) => panelOf(s, lg, { title: `${SHORT[KINDS[k]]}${KINDS[k] === 'hfem' ? ' (reference)' : ` · ${pct[k].toFixed(0)} % same as HFEM`}` }, cellColor(k)));
-  const items: LegendItem[] = [
-    ...FAM.map((F, f) => ({ label: `${F.name} (${nFam[f]} class${nFam[f] === 1 ? '' : 'es'})`, rgb: F.rgb })).filter((_, f) => nFam[f] > 0),
-    { label: 'shades: individual classes (itinerary until the first exit from the lunar region)', note: true },
-    ...legendItems(lg, {}).filter((e) => /velocity away|forbidden/.test(e.label)),
-  ];
+  const items: LegendItem[] = [...pal.items, ...legendItems(lg, {}).filter((e) => /velocity away|forbidden/.test(e.label))];
   const fig = mapFigure(panels, items, st, piece.shape.label, 'ψ₂ [deg]', 3);
   const E = await epochInfo(jd);
   const record = { figure: SPEC.name, app_version: APP_VERSION, spec: SPEC, epoch_jd_tdb: jd, epoch_phases: E, grid: `${states[0].n1} x ${states[0].n1}`, window: win,
-    piece: { shape: piece.shape.id, s0: piece.s0, s1: piece.s1 }, same_as_hfem_pct: Object.fromEntries(KINDS.map((k, i) => [k, pct[i]])), effective_C: ceff, models: info,
+    piece: { shape: piece.shape.id, s0: piece.s0, s1: piece.s1 }, same_as_hfem_pct: Object.fromEntries(KINDS.map((k, i) => [k, pct[i]])), effective_C: ceff, cr3bp_at_ceff: extra.map((e) => ({ C: e.C, agreement_pct: e.agree })), models: info,
     class_area_pct: Object.fromEntries(KINDS.map((kind, i) => { const m = new Map<string, number>(); let t = 0; for (const x of keys[i]) if (x && !NOT_TRAJ.has(x)) { m.set(x, (m.get(x) ?? 0) + 1); t++; } return [kind, Object.fromEntries([...m].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([a, v]) => [a, +(100 * v / t).toFixed(2)]))]; })) };
   return { fig, record, pct, ceff };
 }

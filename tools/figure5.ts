@@ -2,7 +2,8 @@
 // (reference trajectory) over the partition, its entry state on the HFEM class map of the entry section, and the
 // itinerary of the entry state in the six models (propagated from the same section state, as the Missions panel's
 // "Use" does). Reference data: public/data/missions (Artemis II OEM, KPLO Horizons vectors).
-import { runMap, type MapState } from '../src/core/mapEngine';
+import { runMap, displayIndex, type MapState } from '../src/core/mapEngine';
+import { endingPalette } from './endingColors';
 import { sectionStateOn } from '../src/core/boundary';
 import { sectionOpts } from '../src/core/icmap';
 import { propagate } from '../src/core/cr3bp';
@@ -19,9 +20,10 @@ import { panelOf, legendItems, countsOf } from '../src/ui/figData';
 import { APP_VERSION } from '../src/core/record';
 
 interface MSpec { key: string; label: string; file: string; scale: string; entry: string; arc: [string, string]; src: string; tgt: string; half: [number, number]; view: 'moon' | 'earth-moon' }
+const HK = +(new URLSearchParams(location.search).get('kplohalf') ?? 0.5);
 const MISSIONS: MSpec[] = [
   { key: 'artemis2', label: 'Artemis II', file: 'Artemis_II_OEM.txt', scale: 'UTC', entry: '2026-04-05T01:06:48.8', arc: ['2026-04-03T00:06:00', '2026-04-10T12:00:00'], src: 'E_R', tgt: 'M_L', half: [8, 10], view: 'moon' },
-  { key: 'kplo', label: 'KPLO', file: 'KPLO_horizons.txt', scale: 'TDB', entry: '2022-11-28T18:14:26', arc: ['2022-11-15T19:52:00', '2022-12-16T15:52:00'], src: 'X_B', tgt: 'M_R', half: [8, 10], view: 'moon' },
+  { key: 'kplo', label: 'KPLO', file: 'KPLO_horizons.txt', scale: 'TDB', entry: '2022-11-28T18:14:26', arc: ['2022-11-15T19:52:00', '2022-12-16T15:52:00'], src: 'X_B', tgt: 'M_R', half: [HK, 1.25 * HK], view: 'moon' },
 ];
 const q = new URLSearchParams(location.search);
 const ONLY = q.get('only'), LEVELS = +(q.get('levels') ?? 5), DAYS = +(q.get('days') ?? 25);
@@ -57,7 +59,7 @@ async function oneMission(ms: MSpec, say: (s: string) => void) {
     const k = classEnd(tok), tCut = k >= 0 && r.times ? r.times[k] + 1.5 / TSTAR_DAYS : r.tEnd;
     const m = r.t!.findIndex((t) => t > tCut), P = r.P!.slice(0, m < 0 ? undefined : m);
     const ws = dotWord(word, 1).split(' '), short = ws.length > 10 ? `${ws.slice(0, 9).join(' ')} … (${word.endsWith('M_*') ? `still lunar at ${DAYS} d` : `${ws.length - 2} symbols`})` : ws.join(' ');
-    runs.push({ kind, word: short, full: dotWord(word, 1), x: P.map((p) => p[0]), y: P.map((p) => p[1]), status: r.status, days: (k >= 0 && r.times ? r.times[k] : r.tEnd) * TSTAR_DAYS });
+    runs.push({ kind, word: short, raw: word, full: dotWord(word, 1), x: P.map((p) => p[0]), y: P.map((p) => p[1]), status: r.status, days: (k >= 0 && r.times ? r.times[k] : r.tEnd) * TSTAR_DAYS });
   }
   // the reference arc in the pulsating frame
   const idx = M.jd.map((j, i) => [j, i] as const).filter(([j]) => j >= jdA && j <= jdB).map(([, i]) => i);
@@ -74,9 +76,20 @@ async function make(say: (s: string) => void) {
   const parts: { svg: ReturnType<typeof trajFigure>; x: number; y: number; letter?: string }[] = [];
   const gap = 4 * PT_PER_MM; let y = 0;
   out.forEach((o, k) => {
+    const wA = 80, wB = W - wA - 4;
     const A = trajFigure({ C: o.c.C, x: o.arc.x, y: o.arc.y, start: Math.max(0, o.start), wordLine: `${o.ms.label} arc · entry ${tdbToIso(o.c.jd, false).replace('T', ' ')} TDB · C_ref = ${o.c.C.toFixed(3)}` },
-      { ...base, view: 'earth-moon', regions: 'pale', legend: 'none' }, NAMES);
-    const B = mapFigure([panelOf(o.st, o.lg, { title: `HFEM class map, ${o.ms.src} . ${o.ms.tgt} section`, points: [{ u: o.c.s, v: o.c.psi2, label: '★', color: '#000' }] })], legendItems(o.lg, { max: 8 }), base, o.c.piece!.shape.label, 'ψ₂ [deg]');
+      { ...base, widthMm: wA, view: 'earth-moon', regions: 'pale', legend: 'none' }, NAMES);
+    // class map colored by where each class ends; the class of the entry state (captured: every class still in
+    // the lunar region at the horizon) in green
+    const n = o.st.n1, K: (string | null)[] = new Array(n * n).fill(null);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = displayIndex(o.st, i, j), r = q >= 0 ? o.st.res.get(q) : undefined; if (r) K[j * n + i] = o.lg.keyOf(r); }
+    const entry = o.runs.find((r) => r.kind === 'hfem')!.raw, captured = entry.endsWith('M_*');
+    const pal = endingPalette([K], captured
+      ? { test: (w) => w.endsWith('M_*'), label: `still lunar at ${DAYS} d (as ${o.ms.label})` }
+      : { test: (w) => w === entry, label: `${o.ms.label} entry class` });
+    const P = panelOf(o.st, o.lg, { title: `HFEM class map, ${o.ms.src} . ${o.ms.tgt} section`, points: [{ u: o.c.s, v: o.c.psi2, label: '★', color: '#000' }] },
+      (i, j) => { const x = K[j * n + i]; return x && pal.colorOf.has(x) ? pal.colorOf.get(x)! : null; });
+    const B = mapFigure([P], [...pal.items, ...legendItems(o.lg, {}).filter((e) => /velocity away|forbidden/.test(e.label))], { ...base, widthMm: wB, legend: 'right' }, o.c.piece!.shape.label, 'ψ₂ [deg]');
     parts.push({ svg: A, x: 0, y, letter: String.fromCharCode(97 + k) }, { svg: B, x: A.W + gap, y });
     y += Math.max(A.H, B.H) + gap;
   });

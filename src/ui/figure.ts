@@ -316,13 +316,18 @@ export interface TrajFigData {
   notes?: { text: string; color: string; num?: string }[];
   /** hide the legend items of the extra trajectories (when notes list them) */
   noExtraLegend?: boolean;
+  /** plot window (overrides the style's view) */
+  view?: View;
+  /** region names placed at these points (x, y) instead of the automatic place */
+  labelAt?: Record<number, [number, number]>;
 }
 const NAME_OF: Record<number, string> = {};
 export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, string>) {
   Object.assign(NAME_OF, names);
   const fs = st.fontPt, W = st.widthMm * PT_PER_MM;
   let v: View;
-  if (st.view === 'fit' && (d.x.length || d.extra?.length)) {
+  if (d.view) v = { ...d.view };
+  else if (st.view === 'fit' && (d.x.length || d.extra?.length)) {
     const xs = [...d.x, ...(d.extra ?? []).flatMap((e) => e.x)], ys = [...d.y, ...(d.extra ?? []).flatMap((e) => e.y)];
     const a = Math.min(...xs), bx = Math.max(...xs), c = Math.min(...ys), e = Math.max(...ys), m = 0.08 * Math.max(bx - a, e - c, 0.05);
     v = { x0: a - m, x1: bx + m, y0: c - m, y1: e + m };
@@ -412,6 +417,8 @@ export function trajFigure(d: TrajFigData, st: FigStyle, names: Record<number, s
     const acc = new Map<number, [number, number, number]>();
     for (let k = 0; k < R.label.length; k++) { const l = R.label[k]; if (!l) continue; const a = acc.get(l) ?? [0, 0, 0]; a[0] += k % nx; a[1] += Math.floor(k / nx); a[2]++; acc.set(l, a); }
     for (const [l, [sx2, sy2, n]] of acc) {
+      const at = d.labelAt?.[l];
+      if (at) { b.text(runsOf(NAME_OF[l] ?? ''), X(at[0]), Y(at[1]) + fs * 0.3, fs * 0.85, { anchor: 'middle', fill: '#1f2937' }); continue; }
       if (n < nx * ny * (st.labelMin ?? 0.004)) continue;
       let ci = Math.round(sx2 / n), cj = Math.round(sy2 / n);
       if (R.label[cj * nx + ci] !== l) {

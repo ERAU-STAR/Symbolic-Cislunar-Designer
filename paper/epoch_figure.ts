@@ -64,7 +64,7 @@ y += hC + 3;
 const mw = +/width="([\d.]+)mm"/.exec(maps)![1], mh = +/height="([\d.]+)mm"/.exec(maps)![1], vb = /viewBox="([^"]+)"/.exec(maps)![1];
 const inner = maps.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/id="c(\d+)"/g, 'id="e$1"').replace(/url\(#c(\d+)\)/g, 'url(#e$1)');
 const sc = W / mw;
-s += panel(0, y + 2, 'e') + `<svg x="0" y="${f(y)}" width="${f(W)}" height="${f(mh * sc)}" viewBox="${vb}">${inner}</svg>`;
+s += `<svg x="0" y="${f(y)}" width="${f(W)}" height="${f(mh * sc)}" viewBox="${vb}">${inner}</svg>` + panel(0, y + 2, 'e');
 y += mh * sc + 7;
 // f, g: out-of-plane (CR3BP)
 const oz = D.outOfPlane.z0 as { z0: number; same_as_ref_pct: number; design_pct: number }[], op = D.outOfPlane.psi3 as { psi3_deg: number; same_as_ref_pct: number; design_pct: number }[];

@@ -70,7 +70,6 @@ const say = (s: string) => { num.push(s); };
   const gy = 4 + ma.h + 2.2;
   // regime legend under a
   REGIME_COLORS.forEach((c, k) => { const x = 7.5 + k * 5.2; s += rect(x, gy, 2, 2, css(c)) + T(x + 2.4, gy + 1.75, `G${k + 1}`, 5); });
-  s += T(7.5, gy + 5.2, `faded: admissible only below C = ${C.toFixed(4)}`, 5, { fill: '#555' });
   // color bar under b and c
   const bx = 61 + 7.5, bw = 100;
   for (let k = 0; k < 100; k++) s += rect(bx + (k * bw) / 100, gy, bw / 100 + 0.05, 2, turbo(k / 99).fill);
@@ -151,7 +150,7 @@ const say = (s: string) => { num.push(s); };
   s += panel(0, 3, 'a') + chart(2, 2, 88, hp, 0, 2.6, [0, 0.5, 1, 1.5, 2, 2.5], 'bits per transition', [
     { pts: thr(k1.map((p) => ({ C: p.C, v: p.h }))), color: '#374151' },
     { pts: all.map((e) => ({ x: e.C, y: e.hBits })), color: '#1d4ed8', width: 0.45 },
-    { pts: all.map((e) => ({ x: e.C, y: e.hMemBits })), color: '#60a5fa', width: 0.45 },
+    { pts: all.map((e) => ({ x: e.C, y: e.hMemBits })), color: '#60a5fa', width: 0.55 },
   ], [
     { name: 'h_top, graph (E_C, M_C as sinks)', color: '#374151' },
     { name: 'h, trajectories', color: '#1d4ed8' }, { name: 'h_mem, one previous region', color: '#60a5fa' },
@@ -159,7 +158,7 @@ const say = (s: string) => { num.push(s); };
   s += panel(92, 3, 'b') + chart(94, 2, 84, hp, 1, 5.6, [1, 2, 3, 4, 5], 'branches per transition', [
     { pts: thr(k1.map((p) => ({ C: p.C, v: p.lambda }))), color: '#374151' },
     { pts: all.map((e) => ({ x: e.C, y: e.branches })), color: '#1d4ed8', width: 0.45 },
-    { pts: all.map((e) => ({ x: e.C, y: 2 ** e.hMemBits })), color: '#60a5fa', width: 0.45 },
+    { pts: all.map((e) => ({ x: e.C, y: 2 ** e.hMemBits })), color: '#60a5fa', width: 0.55 },
   ], [
     { name: 'λ, graph (E_C, M_C as sinks)', color: '#374151' },
     { name: '2^h, trajectories', color: '#1d4ed8' }, { name: '2^h_mem', color: '#60a5fa' },

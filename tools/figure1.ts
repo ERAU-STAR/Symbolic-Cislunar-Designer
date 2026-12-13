@@ -17,6 +17,7 @@ import { display } from '../src/ui/TrajScreen';
 import { refTrajectory, APP_VERSION } from '../src/core/record';
 import { ENGINE_VERSION } from '../src/core/mapEngine';
 import { dotted } from '../src/core/words';
+import { endingPalette } from './endingColors';
 
 interface Spec {
   name: string; // file base name
@@ -39,7 +40,6 @@ export const PRESETS: Record<string, Spec> = {
 const presetKey = new URLSearchParams(location.search).get('preset') ?? 'loop';
 export const SPEC: Spec = PRESETS[presetKey] ?? PRESETS.loop;
 const PCOL = ['#2563eb', '#dc2626', '#9333ea'];
-const MATCH = [22, 163, 74];
 const idOf = (n: string) => +Object.entries(NAMES).find(([, v]) => v === n)![0];
 
 async function make(say: (s: string) => void) {
@@ -88,23 +88,25 @@ async function make(say: (s: string) => void) {
   const half = (SPEC.width_mm - 4) / 2, base: FigStyle = { ...STYLE0, fontPt: SPEC.font_pt, widthMm: half, legend: 'below', title: '', lines: true, pick: false, marks: false, labels: true, labelMin: 0.0003 };
   const req = dotted(SPEC.word, 1);
   // a. regions and symbols
-  const A = trajFigure({ C, x: [], y: [], start: 0, wordLine: `CR3BP, C = ${C.toFixed(2)}, planar: z_0 = 0, v_z,0 = 0` }, { ...base, view: 'earth-moon', regions: 'color', legend: 'none' }, NAMES);
+  const A = trajFigure({ C, x: [], y: [], start: 0, view: { x0: -1.55, x1: 1.55, y0: -1.5, y1: 1.5 }, labelAt: { 1: [-1.38, 0.1] }, wordLine: `CR3BP, C = ${C.toFixed(2)}, planar: z_0 = 0, v_z,0 = 0` }, { ...base, view: 'earth-moon', regions: 'color', legend: 'none' }, NAMES);
   // b. the required word and the start section on the graph
   const g = graphAt(regimeIndex(C));
   const hot = new Set(user.slice(1).map((id, q) => [user[q], id].sort().join()));
   const B = graphFigure({
     nodes: ALL_IDS.map((id) => { const q = gP(id); return { id, x: q.x, y: q.y, name: NAMES[id], rgb: COLORS[id].map((c) => Math.round(c * 255)), text: textOn(COLORS[id]), active: g.active.has(id), visits: user.map((u, k) => (u === id ? k + 1 : 0)).filter(Boolean) }; }),
     edges: g.edges.map((e) => { const k = [e.a, e.b].sort().join(); return { d: edgePath(e.a, e.b, g.active), hot: hot.has(k), section: k === [src, tgt].sort().join() }; }),
-    lpts: LPTS.map(([nm, x, y]) => [nm, x, -y] as [string, number, number]), box: GRAPH_BOX, R: gR,
+    lpts: LPTS.map(([nm, x, y]) => [nm, nm === 'L1' ? x + 0.28 : x, -y] as [string, number, number]), box: GRAPH_BOX, R: gR,
     wordLine: `required word: ${req}\nstart section: ${SPEC.section.join(' . ')} (green edge)`, bodyLabels: false,
   }, base);
   // c. the symbolic map
-  // c: green = realizes the word; partial matches in two gray tones (how far the word is followed)
-  const partial = (i: number, j: number) => { const k = displayIndex(st, i, j), r = k >= 0 ? st.res.get(k) : undefined; const key = r ? lg.keyOf(r) : ''; return key.startsWith('partial:') ? +key.slice(8) : -1; };
-  const hi = Math.max(1, L - 3), DARK = [150, 150, 150], LIGHT = [212, 212, 212];
-  const P = panelOf(st, lg, { points: pts }, (i, j) => (isMatch(i, j) ? MATCH : (() => { const m = partial(i, j); return m < 0 ? null : m >= hi ? DARK : LIGHT; })()));
-  const items = [{ label: 'realizes the required word', rgb: MATCH }, { label: `follows ${hi}–${L - 1} of its ${L} symbols, then diverges`, rgb: DARK }, { label: `follows fewer than ${hi} symbols`, rgb: LIGHT },
-    ...(lg.entries.some((e) => e.key === 'outgoing') ? [{ label: 'velocity away from the target', rgb: [233, 229, 245], hatch: true }] : [])];
+  // c: every class (itinerary until the first exit from the lunar region) colored by where it ends, as in
+  // Figs. 4 and 7; the classes that realize the required word are green
+  const lgC = buildLegend([...counts.keys()], counts, 'classes', false, user, [], { maxClasses: 1e6, depth: 0, highlight: null });
+  const KC: (string | null)[] = new Array(st.n1 * st.n1).fill(null);
+  for (let j = 0; j < st.n1; j++) for (let i = 0; i < st.n1; i++) { const k = displayIndex(st, i, j), r = k >= 0 ? st.res.get(k) : undefined; if (r) KC[j * st.n1 + i] = isMatch(i, j) ? '__match' : lgC.keyOf(r); }
+  const pal = endingPalette([KC], { test: (w) => w === '__match', label: `realizes the required word, ${dotted(SPEC.word, 1)}` });
+  const P = panelOf(st, lg, { points: pts }, (i, j) => { const x = KC[j * st.n1 + i]; return x && pal.colorOf.has(x) ? pal.colorOf.get(x)! : null; });
+  const items = [...pal.items, ...(lg.entries.some((e) => e.key === 'outgoing') ? [{ label: 'velocity away from the target', rgb: [233, 229, 245], hatch: true }] : [])];
   const Cfig = mapFigure([P], items, base, piece.shape.label, 'ψ₂ [deg]');
   // d. trajectories with their actual words
   const D = trajFigure({ C, x: trajs[0].x, y: trajs[0].y, start: 0, extra: trajs.map((t, q) => ({ x: t.x, y: t.y, color: PCOL[q], label: `point ${q + 1}`, num: String(q + 1) })), noExtraLegend: true,
