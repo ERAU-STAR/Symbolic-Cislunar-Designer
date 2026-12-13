@@ -17,7 +17,8 @@
 //
 // Closed interaction region (since v2.1). The exterior regions are unbounded, so their flux has no natural limit.
 // The region is closed at the circle r = R_OUT about the barycenter (in the x-y plane), by default the Hill radius of
-// the Earth-Moon system with respect to the Sun, 3.91 (1.50 million km), where the solar tide equals the Earth's
+// the Earth-Moon system with respect to the Sun, R_HILL = 3.909 (1.50 million km),
+// used rounded to 3.91, where the solar tide equals the Earth's
 // attraction and the CR3BP ceases to apply: a trajectory that leaves it ends with OUT, like an impact. Every place where trajectories
 // leave is also a place where they come in, with the same flux, so the inputs are sampled as edges too:
 //   OUT -> X_*            from the circle r = R_OUT inward,
@@ -29,16 +30,24 @@
 import { propagate } from './cr3bp';
 import { edgePieces, sectionStateOn, SHAPES, type Piece, type Shape } from './boundary';
 import { graphAt, NAMES, ID, ID_OUT } from './symbols';
-import { regimeIndex, twoU, X_EARTH, X_MOON, R_EARTH, R_MOON } from './constants';
+import { regimeIndex, twoU, X_EARTH, X_MOON, R_EARTH, R_MOON, LSTAR_KM } from './constants';
+import { GM_EM, GM_S } from './models';
 import { classify } from './partition';
 
 export const STAY = 0; // next-symbol code: no new region before the horizon
 export const NONE = 0; // previous-symbol code: no earlier region within the horizon
 export const OUT = ID_OUT; // next / previous symbol: beyond R_OUT (left, or came from outside the interaction region)
-/** default radius of the closed interaction region: the Hill radius of the Earth-Moon system with respect to the Sun,
- *  a (G(M_E + M_M) / (3 G M_S))^(1/3) = 1 502 670 km = 3.909 Earth-Moon distances, rounded; set per library / run with
- *  setROut (sensitivity studies). Libraries before v2.3 used 2.5. */
-export const R_OUT_DEFAULT = 3.91;
+/** astronomical unit [km] (IAU 2012), the Earth-Moon barycenter's mean distance from the Sun */
+export const AU_KM = 149597870.7;
+/** Hill radius of the Earth-Moon system with respect to the Sun, a (G(M_E + M_M) / (3 G M_S))^(1/3) in Earth-Moon
+ *  distances (LSTAR_KM, the unit of the partition): 1 502 669 km = 3.90914 */
+export const R_HILL = (AU_KM * Math.cbrt(GM_EM / (3 * GM_S))) / LSTAR_KM;
+/** default radius of the closed interaction region: the Hill radius rounded to two decimals, 3.91 (the v2.3 library
+ *  was computed with it; 3.91 / R_HILL - 1 = 0.02 %); set per library / run with setROut (sensitivity studies).
+ *  Libraries before v2.3 used 2.5. */
+export const R_OUT_DEFAULT = Math.round(R_HILL * 100) / 100;
+/** R_OUT for texts: the default as "r_H = 3.91", other values as they are */
+export const rOutText = () => (R_OUT === R_OUT_DEFAULT ? `r_H = ${R_OUT_DEFAULT}` : String(R_OUT));
 export let R_OUT = R_OUT_DEFAULT;
 /** change R_OUT (all later samplers, propagations and libraries use it) */
 export function setROut(r: number) {
@@ -102,7 +111,7 @@ const circleShape = (id: string, label: string, cx: number, r: number): Shape =>
   pt: (s) => [cx + r * Math.cos(s * D2R), r * Math.sin(s * D2R)],
   nrm: (s) => [Math.cos(s * D2R), Math.sin(s * D2R)], // outward
 });
-const outCircle = () => circleShape('r=R_out', `ψ₁ on the circle r = ${R_OUT} [deg]`, 0, R_OUT);
+const outCircle = () => circleShape('r=R_out', `ψ₁ on the circle r = ${rOutText()} [deg]`, 0, R_OUT);
 export const INPUT_SHAPES: Record<number, Shape> = {
   [ID_OUT]: outCircle(),
   [ID.EC]: circleShape('Earth surface', 'ψ₁ on the Earth surface [deg]', X_EARTH, R_EARTH),

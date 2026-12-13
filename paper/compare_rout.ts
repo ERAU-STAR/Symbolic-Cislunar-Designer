@@ -1,4 +1,4 @@
-// R_OUT sensitivity: compares libraries computed with other R_OUT (paper/runs/run_sens.bat) with the main one (Hill radius 3.91),
+// R_OUT sensitivity: compares libraries computed with other R_OUT (paper/runs/run_sens.bat) with the main one (Hill radius, 3.91),
 // and prints the flux-balance mean z of the main library over all its C.
 //   npx tsx paper/compare_rout.ts [base.json] [sens.json ...]
 // defaults: paper/out/all/edge_prob_all.json  paper/out/sens_r2.5/edge_prob_all.json  paper/out/sens_r3.0/edge_prob_all.json

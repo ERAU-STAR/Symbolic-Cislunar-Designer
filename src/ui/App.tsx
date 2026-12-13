@@ -26,7 +26,7 @@ import type { Slice } from '../core/icmap';
 import type { MapView } from './FineTune';
 import { regimeIndex } from '../core/constants';
 import { LabScreen } from './LabScreen';
-import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, libraryDelta, fmtC, STAY, OUT, R_OUT, setROut, type Mode, type ProbLibrary } from '../core/flux';
+import { entriesNear, vertexProbs, edgeProbs, parseLibrary, mergeLibraries, serializeLibrary, emptyLibrary, libraryDelta, fmtC, STAY, OUT, rOutText, setROut, type Mode, type ProbLibrary } from '../core/flux';
 import { cacheGet } from '../core/cache';
 import type { ArrowProbs } from './GraphView';
 import { APP_VERSION, decodeStored, type PackedMap } from '../core/record';
@@ -111,10 +111,10 @@ export function App() {
     if (word.length >= 2) {
       const i = word[word.length - 2], j = word[word.length - 1], m = edgeProbs(near.list, i, j);
       if (!m) return { mode: 'edge', P: new Map(), terminal: `${tag}: no data for ${NAMES[i]} . ${NAMES[j]}` };
-      const term = [...m].filter(([k]) => k === STAY || k === OUT || k === ID.EC || k === ID.MC).map(([k, p]) => `${k === STAY ? 'stays' : k === OUT ? `${NAMES[j]}* (leaves r > ${R_OUT})` : NAMES[k] + '*'} ${(100 * p).toFixed(1)}%`);
+      const term = [...m].filter(([k]) => k === STAY || k === OUT || k === ID.EC || k === ID.MC).map(([k, p]) => `${k === STAY ? 'stays' : k === OUT ? `${NAMES[j]}* (leaves r > ${rOutText()})` : NAMES[k] + '*'} ${(100 * p).toFixed(1)}%`);
       return { mode: 'edge', P: new Map([[j, m]]), terminal: `${tag}, given ${NAMES[i]} . ${NAMES[j]}${term.length ? ' · ' + term.join(' · ') : ''}` };
     }
-    return { mode: 'vertex', P: vertexProbs(near.list), terminal: `${tag} · P(next | current region), flux-weighted · the rest of a row: impacts (E_C*, M_C*) and escapes beyond r = ${R_OUT} (X*)` };
+    return { mode: 'vertex', P: vertexProbs(near.list), terminal: `${tag} · P(next | current region), flux-weighted · the rest of a row: impacts (E_C*, M_C*) and escapes beyond r = ${rOutText()} (X*)` };
   }, [showProbs, near, word, labMode]);
   const allowed = useMemo(() => {
     // E_C / M_C are cylinders of the body radius: in the plane entering them is an impact (E_C* / M_C*), but an

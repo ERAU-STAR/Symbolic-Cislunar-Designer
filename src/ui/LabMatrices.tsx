@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ORDER, ORDER_NAMES, activationMatrix, topological, empirical, reciprocalEdges, edgeKey, hTopCurve } from '../core/matrices';
 import { REGIME_COLORS, NAMES, ID, css } from '../core/symbols';
-import { libCs, fmtC, OUT, R_OUT, outcomeName, type Mode, type ProbLibrary } from '../core/flux';
+import { libCs, fmtC, OUT, rOutText, outcomeName, type Mode, type ProbLibrary } from '../core/flux';
 import { LineChart, ExportButtons } from './LabCharts';
 
 function turbo(x: number) {
@@ -117,7 +117,7 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
   const parry = new Map<number, number>(ORDER.map((id, j) => [id, topo.P[ci][j]] as [number, number]).filter(([, p]) => p > 0));
   const cols = [...ORDER, OUT].filter((k) => avg.has(k) || parry.has(k) || rows0.some((r) => r.next.has(k)));
   const rows: { label: string; m: Map<number, number>; sep?: boolean }[] = [
-    ...rows0.map((r) => ({ label: `from ${r.from === OUT ? `X* (in from r = ${R_OUT})` : r.from === ID.EC ? 'E_C (Earth surface)' : r.from === ID.MC ? 'M_C (Moon surface)' : lab(NAMES[r.from])} (${(100 * r.flux / F).toFixed(0)}% of flux)`, m: r.next })),
+    ...rows0.map((r) => ({ label: `from ${r.from === OUT ? `X* (in from r = ${rOutText()})` : r.from === ID.EC ? 'E_C (Earth surface)' : r.from === ID.MC ? 'M_C (Moon surface)' : lab(NAMES[r.from])} (${(100 * r.flux / F).toFixed(0)}% of flux)`, m: r.next })),
     { label: 'all, flux-weighted (Fig. 11 row)', m: avg, sep: true },
     { label: 'Parry (any history)', m: parry },
   ];
@@ -199,8 +199,8 @@ export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode
           cell={(i, j) => (topo.P[i][j] > 0 ? { fill: turbo(topo.P[i][j] / pmax) } : null)}
           tip={(i, j) => `P(${ORDER_NAMES[j]} | ${ORDER_NAMES[i]}) = ${(100 * topo.P[i][j]).toFixed(1)}%`} />
         {show === 'emp' ? (
-          <Matrix title="Flux-weighted (CR3BP trajectories)" note={`each sample followed until it enters a new region; column X*: escape beyond r = ${R_OUT} from that exterior region (X_L*, X_T*, X_B*); E_C, M_C columns: impacts (E_C*, M_C*)${emp.unresolved > 0 ? ` · ${(100 * emp.unresolved).toFixed(3)}% left out (no new region in time)` : ''}`} legend="prob" exportName={`fig11_flux_${mode}_C${fmtC(C)}`}
-            extra={{ name: 'X*', cell: (i) => (emp.Pout[i] > 0 ? { fill: turbo(emp.Pout[i] / pmax) } : null), tip: (i) => `P(${ORDER_NAMES[i]}* | ${ORDER_NAMES[i]}) = ${(100 * emp.Pout[i]).toFixed(1)}% (escape beyond r = ${R_OUT})` }}
+          <Matrix title="Flux-weighted (CR3BP trajectories)" note={`each sample followed until it enters a new region; column X*: escape beyond r = ${rOutText()} from that exterior region (X_L*, X_T*, X_B*); E_C, M_C columns: impacts (E_C*, M_C*)${emp.unresolved > 0 ? ` · ${(100 * emp.unresolved).toFixed(3)}% left out (no new region in time)` : ''}`} legend="prob" exportName={`fig11_flux_${mode}_C${fmtC(C)}`}
+            extra={{ name: 'X*', cell: (i) => (emp.Pout[i] > 0 ? { fill: turbo(emp.Pout[i] / pmax) } : null), tip: (i) => `P(${ORDER_NAMES[i]}* | ${ORDER_NAMES[i]}) = ${(100 * emp.Pout[i]).toFixed(1)}% (escape beyond r = ${rOutText()})` }}
             cell={(i, j) => (emp.P[i][j] > 0 ? { fill: turbo(emp.P[i][j] / pmax) } : null)}
             tip={(i, j) => `P(${ORDER_NAMES[j]} | ${ORDER_NAMES[i]}) = ${(100 * emp.P[i][j]).toFixed(1)}%`} />
         ) : (

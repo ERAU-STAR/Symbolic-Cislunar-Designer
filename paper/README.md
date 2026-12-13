@@ -68,7 +68,7 @@ Outputs in `out`: `edge_prob_all.json`, `edges_<mode>_C<C>.csv`, `edge_summary.c
 - Section measure (flux at fixed C): planar `v cos(alpha) ds dalpha`; out-of-plane `v^2 cos(theta) dA dOmega` over
   the cylinder above each partition curve (symbols are those of the (x, y) projection). Flux values of the two modes
   have different units: compare within a mode.
-- Closed region: trajectories that leave r = R_OUT (barycentric, x-y plane; `"rOut"` in the config, default 3.91 = Hill radius) end with an escape, written X_L*, X_T* or X_B*
+- Closed region: trajectories that leave r = R_OUT (barycentric, x-y plane; `"rOut"` in the config, default 3.91: the Hill radius 3.909 rounded) end with an escape, written X_L*, X_T* or X_B*
   for the exterior region it leaves from (like the impacts E_C*, M_C*: a star marks the end of a trajectory); input
   edges `X* . X_*` (from the circle) and `E_C / M_C . neighbours` (launches from the surfaces, planar) supply the flux
   that comes in. `flux_balance.csv`: for every region j and outcome k, the flux carried from the entries of j,

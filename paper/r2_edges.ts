@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import {
   symName,
   edgeSampler, edgeStatsChunked, parryAt, rowsOf, summaryRow, edgesAt, addRun, nextRunId, newRunId, runSeed, emptyLibrary, parseLibrary,
-  serializeLibrary, toCSV, libCs, fluxBalance, R_OUT, R_OUT_DEFAULT, setROut, type Mode, type ProbLibrary,
+  serializeLibrary, toCSV, libCs, fluxBalance, R_OUT, R_OUT_DEFAULT, R_HILL, setROut, type Mode, type ProbLibrary,
 } from '../src/core/flux';
 import { aasCSVRows } from '../src/core/matrices';
 import { NAMES } from '../src/core/symbols';
@@ -25,7 +25,7 @@ const cfg = JSON.parse(readFileSync(cfgPath, 'utf8')) as { C: number[]; mode?: M
 const mode: Mode = cfg.mode ?? 'planar';
 mkdirSync(cfg.out, { recursive: true });
 const libPath = `${cfg.out}/edge_prob_all.json`;
-setROut(cfg.rOut ?? R_OUT_DEFAULT); // radius of the closed region ("rOut" in the config, default 3.91, the Hill radius)
+setROut(cfg.rOut ?? R_OUT_DEFAULT); // radius of the closed region ("rOut" in the config, default 3.91: the Hill radius R_HILL = 3.90914 rounded)
 let lib: ProbLibrary = emptyLibrary(cfg.horizonTU);
 if (cfg.merge !== false && existsSync(libPath)) {
   lib = parseLibrary(JSON.parse(readFileSync(libPath, 'utf8')));
@@ -52,7 +52,7 @@ for (const C of cfg.C) {
 const summary: Record<string, unknown>[] = [];
 const aas: Record<string, unknown>[] = [];
 const balance: Record<string, unknown>[] = [];
-const text: string[] = [`R2 (CR3BP)  region closed at R_OUT = ${R_OUT}  give up after ${cfg.horizonTU} TU without a new region  ${lib.entries.length} edge entries  (this run: ${mode}, ${cfg.samples} samples/edge, run id ${fresh} for edges that already had data)`, ''];
+const text: string[] = [`R2 (CR3BP)  region closed at R_OUT = ${R_OUT}${R_OUT === R_OUT_DEFAULT ? ` (Hill radius ${R_HILL.toFixed(5)}, rounded)` : ''}  give up after ${cfg.horizonTU} TU without a new region  ${lib.entries.length} edge entries  (this run: ${mode}, ${cfg.samples} samples/edge, run id ${fresh} for edges that already had data)`, ''];
 for (const m of ['planar', 'spatial'] as Mode[]) {
   aas.push(...aasCSVRows(libCs(lib, m).map((c) => ({ C: c, list: lib.entries.filter((e) => e.mode === m && e.C === c) }))).map((r) => ({ mode: m, ...r })));
   for (const C of libCs(lib, m)) {
