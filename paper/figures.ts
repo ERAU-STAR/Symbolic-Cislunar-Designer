@@ -5,7 +5,7 @@
 // paper/svg2pdf.cjs (Chromium) to PDF / PNG. Same core functions as the Lab (src/core/matrices.ts).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { parseLibrary, libCs, OUT, type ProbLibrary } from '../src/core/flux';
-import { ORDER, ORDER_NAMES, activationMatrix, topological, empirical, reciprocalEdges, edgeKey, hTopCurve } from '../src/core/matrices';
+import { ORDER, ORDER_NAMES, NV, TERMINAL, activationMatrix, topological, empirical, reciprocalEdges, edgeKey, hTopCurve, primitiveExponent, vertexName, type Emp } from '../src/core/matrices';
 import { REGIME_COLORS, NAMES, ID, COLORS, css, textOn } from '../src/core/symbols';
 import { REGIME_THRESHOLDS } from '../src/core/constants';
 
@@ -37,12 +37,12 @@ function matrix(x0: number, y0: number, cell: number, cols: string[], cellOf: (i
   let s = T(x0 + ml + (cols.length * cell) / 2, y0 + 2.6, title, 6.5, { anchor: 'middle' });
   cols.forEach((n, j) => { s += T(x0 + ml + j * cell + cell / 2 + 0.7, y0 + mt - 0.8, n, 5.5, { rot: -90 }); });
   LAB.forEach((n, i) => { s += T(x0 + ml - 0.8, y0 + mt + i * cell + cell * 0.68, n, 5.5, { anchor: 'end' }); });
-  for (let i = 0; i < 14; i++) for (let j = 0; j < cols.length; j++) {
+  for (let i = 0; i < NV; i++) for (let j = 0; j < cols.length; j++) {
     const c = cellOf(i, j), x = x0 + ml + j * cell, y = y0 + mt + i * cell;
     s += rect(x, y, cell - 0.18, cell - 0.18, c ? c.fill : '#f3f4f6', c?.opacity != null ? ` opacity="${c.opacity}"` : '');
     if (c?.label) s += T(x + (cell - 0.18) / 2, y + cell * 0.66, c.label, 4.3, { anchor: 'middle', fill: c.text ?? '#111' });
   }
-  return { svg: s, w: ml + cols.length * cell, h: mt + 14 * cell };
+  return { svg: s, w: ml + cols.length * cell, h: mt + NV * cell };
 }
 const pctLabel = (p: number) => (p >= 0.005 ? String(Math.round(100 * p)) : p > 0 ? '<1' : '');
 
@@ -52,18 +52,17 @@ const say = (s: string) => { num.push(s); };
 
 // ================================================================ Figure: transition matrices
 {
-  const C = C0, e = empirical(at(C), C), tp = topological(C, true), act = activationMatrix();
-  const W = 180, cell = 3.35;
+  const C = C0, e = empirical(at(C), C), tp = topological(C), act = activationMatrix();
+  const W = 180, cell = 3.15;
   let s = '';
-  const sinkRow = (i: number) => ORDER[i] === ID.EC || ORDER[i] === ID.MC;
   const ma = matrix(0, 4, cell, LAB, (i, j) => {
-    const r = act[i][j]; if (!r || sinkRow(i)) return null;
+    const r = act[i][j]; if (!r) return null;
     const c = REGIME_COLORS[r - 1];
     return { fill: css(c), opacity: r <= tp.regime ? 1 : 0.14, label: r <= tp.regime ? String(r) : '', text: textOn(c) };
   }, 'First admissible regime');
   const mb = matrix(61, 4, cell, LAB, (i, j) => { const p = tp.P[i][j]; if (!(p > 0)) return null; const c = turbo(p); return { fill: c.fill, text: c.text, label: pctLabel(p) }; }, 'Parry (graph only)');
-  const mc = matrix(122, 4, cell, [...LAB, 'X*'], (i, j) => {
-    const p = j < 14 ? e.P[i][j] : e.Pout[i]; if (!(p > 0)) return null; const c = turbo(p); return { fill: c.fill, text: c.text, label: pctLabel(p) };
+  const mc = matrix(122, 4, cell, LAB, (i, j) => {
+    const p = e.P[i][j]; if (!(p > 0)) return null; const c = turbo(p); return { fill: c.fill, text: c.text, label: pctLabel(p) };
   }, 'Flux-weighted (trajectories)');
   s += `<g>${ma.svg}</g><g>${mb.svg}</g><g>${mc.svg}</g>`;
   s += panel(0, 3, 'a') + panel(61, 3, 'b') + panel(122, 3, 'c');
@@ -74,7 +73,7 @@ const say = (s: string) => { num.push(s); };
   const bx = 61 + 7.5, bw = 100;
   for (let k = 0; k < 100; k++) s += rect(bx + (k * bw) / 100, gy, bw / 100 + 0.05, 2, turbo(k / 99).fill);
   s += T(bx, gy + 5, '0', 5, { anchor: 'middle' }) + T(bx + bw / 2, gy + 5, '50', 5, { anchor: 'middle' }) + T(bx + bw, gy + 5, '100%', 5, { anchor: 'middle' });
-  s += T(bx + bw / 2, gy + 8.2, 'probability of the next region (row: current region, column: next region; numbers in %)', 5, { anchor: 'middle', fill: '#444' });
+  s += T(bx + bw / 2, gy + 8.2, 'probability of the next vertex (row: current vertex, column: next vertex; numbers in %)', 5, { anchor: 'middle', fill: '#444' });
 
   // d: next region from E_R by previous region
   const dy0 = gy + 14;
@@ -87,7 +86,7 @@ const say = (s: string) => { num.push(s); };
   const outcomes = [ID.ET, ID.EB, ID.EC, ID.ML, OUT].filter((k) => avg.has(k) || parry.has(k) || rows.some((r) => r.next.has(k)));
   const nameOf = (k: number) => (k === ID.EC ? 'E_C*' : k === OUT ? 'X*' : NAMES[k]);
   const colorOf = (k: number) => (k === OUT ? [0.6, 0.6, 0.6] : COLORS[k]);
-  const fromLabel = (id: number) => (id === ID.EC ? 'E_C . E_R (launch)' : `${NAMES[id]} . E_R`);
+  const fromLabel = (id: number) => (id === ID.EC ? 'E_C* . E_R (launch)' : `${NAMES[id]} . E_R`);
   const R = [
     ...rows.map((r) => ({ label: fromLabel(r.from), note: `${(100 * r.flux / F).toFixed(0)}% of flux`, m: r.next })),
     { label: 'E_R, all arrivals', note: 'row of c', m: avg, sep: true },
@@ -112,9 +111,12 @@ const say = (s: string) => { num.push(s); };
   const H = top + R.length * rh + 6;
   writeFileSync(`${outDir}/transition-matrices.svg`, svgDoc(W, H, s));
 
-  say(`C = ${C}: regime G(${tp.regime}), h_top (sinks) ${tp.hBits.toFixed(3)}, lambda ${tp.lambda.toFixed(3)}`);
-  say(`E_R row, Parry: ${ORDER.map((id, j) => [id, tp.P[ix(ID.ER)][j]] as const).filter(([, p]) => p > 0).map(([id, p]) => `${NAMES[id]} ${(100 * p).toFixed(1)}%`).join(', ')}`);
-  say(`E_R row, flux: ${ORDER.map((id, j) => [id, e.P[ix(ID.ER)][j]] as const).filter(([, p]) => p > 0).map(([id, p]) => `${NAMES[id]} ${(100 * p).toFixed(1)}%`).join(', ')}`);
+  const tp0 = topological(C, 'paper');
+  say(`C = ${C}: regime G(${tp.regime}), h_top ${tp.hBits.toFixed(4)} bits, lambda ${tp.lambda.toFixed(4)} (AAS 27-530 graph without X*: ${tp0.hBits.toFixed(4)}, ${tp0.lambda.toFixed(4)})`);
+  say(`E_R row, Parry: ${ORDER.map((id, j) => [id, tp.P[ix(ID.ER)][j]] as const).filter(([, p]) => p > 0).map(([id, p]) => `${vertexName(id)} ${(100 * p).toFixed(1)}%`).join(', ')}`);
+  say(`E_R row, flux: ${ORDER.map((id, j) => [id, e.P[ix(ID.ER)][j]] as const).filter(([, p]) => p > 0).map(([id, p]) => `${vertexName(id)} ${(100 * p).toFixed(1)}%`).join(', ')}`);
+  for (const T of TERMINAL) say(`${vertexName(T)} row (new trajectories), flux: ${ORDER.map((id, j) => [id, e.P[ix(T)][j]] as const).filter(([, p]) => p > 0).map(([id, p]) => `${vertexName(id)} ${(100 * p).toFixed(1)}%`).join(', ')}`);
+  say('regime: connected parts, smallest n with A^n > 0 (mixing): ' + Array.from({ length: 9 }, (_, k) => { const t = topological([3.25, 3.18, 3.16, 3.11, 3.02, 3.0123, 3.008, 3.0, 2.95][k]); return `G${k + 1} ${t.components}, ${primitiveExponent(k + 1) || '-'}`; }).join('; '));
   for (const r of rows) say(`  ${fromLabel(r.from)} (${(100 * r.flux / F).toFixed(1)}% of flux): ${[...r.next].map(([k, p]) => `${nameOf(k)} ${(100 * p).toFixed(1)}%`).join(', ')}`);
 }
 
@@ -123,7 +125,7 @@ const say = (s: string) => { num.push(s); };
   const W = 180;
   const all = Cs.map((c) => empirical(at(c), c)).sort((a, b) => b.C - a.C);
   const cHi = 3.25, cLo = 2.95;
-  const k1 = hTopCurve(true, cHi, cLo, 1201);
+  const k1 = hTopCurve(cHi, cLo, 1201);
   let s = '';
   // line chart helper: x = C (high C left: energy increases to the right)
   function chart(x0: number, y0: number, w: number, h: number, yLo: number, yHi: number, yTicks: number[], yLabel: string,
@@ -152,7 +154,7 @@ const say = (s: string) => { num.push(s); };
     { pts: all.map((e) => ({ x: e.C, y: e.hBits })), color: '#1d4ed8', width: 0.45 },
     { pts: all.map((e) => ({ x: e.C, y: e.hMemBits })), color: '#60a5fa', width: 0.55 },
   ], [
-    { name: 'h_top, graph (E_C, M_C as sinks)', color: '#374151' },
+    { name: 'h_top, graph', color: '#374151' },
     { name: 'h, trajectories', color: '#1d4ed8' }, { name: 'h_mem, one previous region', color: '#60a5fa' },
   ]);
   s += panel(92, 3, 'b') + chart(94, 2, 84, hp, 1, 5.6, [1, 2, 3, 4, 5], 'branches per transition', [
@@ -160,12 +162,12 @@ const say = (s: string) => { num.push(s); };
     { pts: all.map((e) => ({ x: e.C, y: e.branches })), color: '#1d4ed8', width: 0.45 },
     { pts: all.map((e) => ({ x: e.C, y: 2 ** e.hMemBits })), color: '#60a5fa', width: 0.55 },
   ], [
-    { name: 'λ, graph (E_C, M_C as sinks)', color: '#374151' },
+    { name: 'λ, graph', color: '#374151' },
     { name: '2^h, trajectories', color: '#1d4ed8' }, { name: '2^h_mem', color: '#60a5fa' },
   ]);
   // c: entropy per interface at C0
-  const e = empirical(at(C0), C0), tp = topological(C0, true);
-  const edges = reciprocalEdges(tp.regime).filter(([a, b]) => ![ID.EC, ID.MC].includes(a as never) && ![ID.EC, ID.MC].includes(b as never));
+  const e = empirical(at(C0), C0), tp = topological(C0);
+  const edges = reciprocalEdges(tp.regime);
   const y0 = hp + 14, ch = 46, ml = 9, pw = W - ml - 1, ph = ch - 12;
   const vmax = Math.max(...edges.map(([a, b]) => Math.max(tp.contrib.get(edgeKey(a, b)) ?? 0, e.contrib.get(edgeKey(a, b)) ?? 0)));
   const yMax = Math.ceil(vmax * 20) / 20;
@@ -176,27 +178,58 @@ const say = (s: string) => { num.push(s); };
   edges.forEach(([a, b], q) => {
     const x = ml + q * bw, vp = tp.contrib.get(edgeKey(a, b)) ?? 0, vf = e.contrib.get(edgeKey(a, b)) ?? 0;
     s += rect(x + bw * 0.12, Y(vp), bw * 0.36, y0 + ph - Y(vp), '#9ca3af') + rect(x + bw * 0.5, Y(vf), bw * 0.36, y0 + ph - Y(vf), '#1d4ed8');
-    s += T(x + bw / 2 + 0.6, y0 + ph + 1.2, `${NAMES[a]}–${NAMES[b]}`, 5, { rot: 90 });
+    s += T(x + bw / 2 + 0.6, y0 + ph + 1.2, `${vertexName(a)}–${vertexName(b)}`, 5, { rot: 90 });
   });
   s += T(ml, y0 - 4.6, `entropy carried by each interface at C = ${C0.toFixed(4)}`, 6);
   s += rect(ml + 62, y0 - 6.6, 2.4, 2.4, '#9ca3af') + T(ml + 65.4, y0 - 4.6, `graph, Parry measure (sum ${tp.hBits.toFixed(2)} = h_top)`, 5.5);
-  s += rect(ml + 118, y0 - 6.6, 2.4, 2.4, '#1d4ed8') + T(ml + 121.4, y0 - 4.6, `trajectories, flux measure (sum ${(e.hBits - e.hTerminal).toFixed(2)} = h − sinks)`, 5.5);
+  s += rect(ml + 118, y0 - 6.6, 2.4, 2.4, '#1d4ed8') + T(ml + 121.4, y0 - 4.6, `trajectories, flux measure (sum ${e.hBits.toFixed(2)} = h)`, 5.5);
   writeFileSync(`${outDir}/entropy.svg`, svgDoc(W, y0 + ch + 2, s));
 
   const grp = (w: number[], ids: number[]) => ids.reduce((a, id) => a + w[ix(id)], 0);
-  const Es = [ID.ET, ID.EB, ID.ER], Ms = [ID.ML, ID.MT1, ID.MT2, ID.MB1, ID.MB2, ID.MR], Xs = [ID.XL, ID.XT, ID.XB];
+  const Es = [ID.ET, ID.EB, ID.ER, ID.EC], Ms = [ID.ML, ID.MT1, ID.MT2, ID.MB1, ID.MB2, ID.MR, ID.MC], Xs = [ID.XL, ID.XT, ID.XB, OUT];
   const H = (r: number[]) => r.reduce((a, p) => a + (p > 0 ? -p * Math.log2(p) : 0), 0);
-  let rowsOnly = 0, wOnly = 0; ORDER.forEach((_, i) => { rowsOnly += tp.pi[i] * H([...e.P[i], e.Pout[i]]); wOnly += e.w[i] * H(tp.P[i]); });
-  // R_OUT-independent counterpart: rows of the Earth-side and lunar regions with their weights renormalized
+  let rowsOnly = 0, wOnly = 0; ORDER.forEach((_, i) => { rowsOnly += tp.pi[i] * H(e.P[i]); wOnly += e.w[i] * H(tp.P[i]); });
+  // R_OUT-independent counterpart: rows of the Earth-side and lunar vertices (E_C*, M_C* included) with their weights renormalized
   const EM = [...Es, ...Ms].map(ix), wEM = EM.reduce((a, i) => a + e.w[i], 0);
-  const hEM = EM.reduce((a, i) => a + (e.w[i] / wEM) * H([...e.P[i], e.Pout[i]]), 0);
-  say(`\nC = ${C0}: h ${e.hBits.toFixed(3)} (2^h ${e.branches.toFixed(2)}), h_mem ${e.hMemBits.toFixed(3)}, h_top sinks ${tp.hBits.toFixed(3)} (lambda ${tp.lambda.toFixed(2)}), h terminal ${e.hTerminal.toFixed(3)}, h_out ${e.hOut.toFixed(3)}`);
-  say(`weights Earth/Moon/exterior: flux ${(100 * grp(e.w, Es)).toFixed(1)} / ${(100 * grp(e.w, Ms)).toFixed(1)} / ${(100 * grp(e.w, Xs)).toFixed(1)} %, Parry ${(100 * grp(tp.pi, Es)).toFixed(1)} / ${(100 * grp(tp.pi, Ms)).toFixed(1)} / ${(100 * grp(tp.pi, Xs)).toFixed(1)} %`);
+  const hEM = EM.reduce((a, i) => a + (e.w[i] / wEM) * H(e.P[i]), 0);
+  say(`\nC = ${C0}: h ${e.hBits.toFixed(3)} (2^h ${e.branches.toFixed(2)}), h_mem ${e.hMemBits.toFixed(3)}, h_top ${tp.hBits.toFixed(3)} (lambda ${tp.lambda.toFixed(2)}), into terminal symbols ${e.hTerminal.toFixed(3)}, into X* ${e.hOut.toFixed(3)}`);
+  say(`w_E_R ${(100 * e.w[ix(ID.ER)]).toFixed(2)} %; weights Earth/Moon/exterior (with E_C*, M_C*, X*): flux ${(100 * grp(e.w, Es)).toFixed(1)} / ${(100 * grp(e.w, Ms)).toFixed(1)} / ${(100 * grp(e.w, Xs)).toFixed(1)} %, Parry ${(100 * grp(tp.pi, Es)).toFixed(1)} / ${(100 * grp(tp.pi, Ms)).toFixed(1)} / ${(100 * grp(tp.pi, Xs)).toFixed(1)} %`);
+  say(`terminal weights: ${[...TERMINAL].map((T) => `${vertexName(T)} ${(100 * e.w[ix(T)]).toFixed(2)} %`).join(', ')}`);
   say(`Parry weights with trajectory rows ${rowsOnly.toFixed(3)} bits; flux weights with Parry rows ${wOnly.toFixed(3)} bits`);
   say(`R_OUT-independent: h over Earth-side and lunar rows (weights renormalized) ${hEM.toFixed(3)} bits`);
-  say('interfaces (flux): ' + [...e.contrib].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => { const [a, b] = k.split('-').map(Number); return `${NAMES[a]}–${NAMES[b]} ${v.toFixed(3)}`; }).join(', '));
-  say('interfaces (Parry): ' + [...tp.contrib].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => { const [a, b] = k.split('-').map(Number); return `${NAMES[a]}–${NAMES[b]} ${v.toFixed(3)}`; }).join(', '));
-  for (const c of [3.18, 3.0]) { const q = all.find((x) => Math.abs(x.C - c) < 1e-9); if (q) say(`C = ${c}: h_top sinks ${topological(c, true).hBits.toFixed(3)}, h ${q.hBits.toFixed(3)}, h_mem ${q.hMemBits.toFixed(3)}`); }
+  say('interfaces (flux): ' + [...e.contrib].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => { const [a, b] = k.split('-').map(Number); return `${vertexName(a)}–${vertexName(b)} ${v.toFixed(3)}`; }).join(', '));
+  say('interfaces (Parry): ' + [...tp.contrib].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => { const [a, b] = k.split('-').map(Number); return `${vertexName(a)}–${vertexName(b)} ${v.toFixed(3)}`; }).join(', '));
+  for (const c of [3.18, 3.0]) { const q = all.find((x) => Math.abs(x.C - c) < 1e-9); if (q) say(`C = ${c}: h_top ${topological(c).hBits.toFixed(3)}, h ${q.hBits.toFixed(3)}, h_mem ${q.hMemBits.toFixed(3)}`); }
+  levelsOfKnowledge(all);
+}
+
+/** energy-averaged uncertainty over the Earth-side and lunar vertices (independent of R_OUT): the current vertex alone,
+ *  with the previous one, and with the energy too. Every C counts equally (trapezoid weights on the C grid), and within
+ *  each C the crossings count with their flux (the Liouville measure on the band of energies). */
+function levelsOfKnowledge(all: Emp[]) {
+  const Es = [ID.ET, ID.EB, ID.ER, ID.EC], Ms = [ID.ML, ID.MT1, ID.MT2, ID.MB1, ID.MB2, ID.MR, ID.MC];
+  const H = (ps: Iterable<number>) => [...ps].reduce((a, p) => a + (p > 0 ? -p * Math.log2(p) : 0), 0);
+  const cs = all.map((e) => e.C).sort((a, b) => a - b), wC = new Map<number, number>();
+  cs.forEach((c, k) => wC.set(c, ((cs[Math.min(k + 1, cs.length - 1)] - cs[Math.max(k - 1, 0)]) / 2)));
+  for (const [name, set] of [['Earth side + lunar', [...Es, ...Ms]], ['Earth side', Es], ['lunar', Ms]] as [string, number[]][]) {
+    const V = new Map<number, number>(), VK = new Map<number, Map<number, number>>(), EA = new Map<string, number>(), EK = new Map<string, Map<number, number>>();
+    let hE = 0, dE = 0;
+    for (const e of all) {
+      const wc = wC.get(e.C)!;
+      for (const ed of e.edges) {
+        if (!set.includes(ed.to)) continue;
+        const f = wc * ed.flux, key = `${ed.from},${ed.to}`;
+        V.set(ed.to, (V.get(ed.to) ?? 0) + f); EA.set(key, (EA.get(key) ?? 0) + f);
+        const vk = VK.get(ed.to) ?? VK.set(ed.to, new Map()).get(ed.to)!, ek = EK.get(key) ?? EK.set(key, new Map()).get(key)!;
+        for (const [k, p] of ed.next) { vk.set(k, (vk.get(k) ?? 0) + f * p); ek.set(k, (ek.get(k) ?? 0) + f * p); }
+        hE += f * H(ed.next.values()); dE += f;
+      }
+    }
+    const tV = [...V.values()].reduce((a, b) => a + b, 0), tE = [...EA.values()].reduce((a, b) => a + b, 0);
+    const h0 = [...V].reduce((a, [j, v]) => a + (v / tV) * H([...VK.get(j)!.values()].map((x) => x / v)), 0);
+    const h1 = [...EA].reduce((a, [k, v]) => a + (v / tE) * H([...EK.get(k)!.values()].map((x) => x / v)), 0);
+    say(`${name}, C ${cs[0]}..${cs[cs.length - 1]}: current vertex ${h0.toFixed(3)} | + previous ${h1.toFixed(3)} | + previous + energy ${(hE / dE).toFixed(3)} bits`);
+  }
 }
 writeFileSync(`${outDir}/numbers.txt`, num.join('\n') + '\n');
 console.log(num.join('\n'));

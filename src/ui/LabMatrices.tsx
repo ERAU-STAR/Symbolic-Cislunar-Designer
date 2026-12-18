@@ -1,7 +1,7 @@
 // "AAS figures" tab of the Lab: Figs. 7b, 8, 9, 11 of AAS 27-530 (graph only) next to their flux-weighted
 // counterparts from the library, at the C chosen with the slider.
 import { useMemo, useState } from 'react';
-import { ORDER, ORDER_NAMES, activationMatrix, topological, empirical, reciprocalEdges, edgeKey, hTopCurve } from '../core/matrices';
+import { ORDER, ORDER_NAMES, NV, activationMatrix, topological, empirical, reciprocalEdges, edgeKey, hTopCurve, vertexName } from '../core/matrices';
 import { REGIME_COLORS, NAMES, ID, css } from '../core/symbols';
 import { libCs, fmtC, OUT, rOutText, outcomeName, type Mode, type ProbLibrary } from '../core/flux';
 import { LineChart, ExportButtons } from './LabCharts';
@@ -21,30 +21,26 @@ const diverge = (v: number, vmax: number) => {
 
 const CELL = 17, ML = 40, MT = 6;
 const lab = (n: string) => n.replace('_', '');
+const vlab = (id: number) => lab(vertexName(id));
 
-function Matrix({ title, cell, tip, extra, note, legend, exportName }: {
+function Matrix({ title, cell, tip, note, legend, exportName }: {
   title: string; cell: (i: number, j: number) => { fill: string; opacity?: number } | null; tip: (i: number, j: number) => string;
-  extra?: { name: string; cell: (i: number) => { fill: string } | null; tip: (i: number) => string }; note?: string;
-  legend: 'prob' | 'regime' | 'diff'; exportName: string;
+  note?: string; legend: 'prob' | 'regime' | 'diff'; exportName: string;
 }) {
-  const nc = 14 + (extra ? 1 : 0), w = Math.max(ML + CELL * nc + 6, 300), gy = MT + CELL * 14 + 44, h = gy + 26;
+  const w = Math.max(ML + CELL * NV + 6, 300), gy = MT + CELL * NV + 44, h = gy + 26;
   return (
     <figure className="lab-chart mat">
       <figcaption>{title}<ExportButtons name={exportName} /></figcaption>
       <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label={title}>
         <MatrixLegend kind={legend} x={ML} y={gy} />
-        {ORDER_NAMES.map((n, i) => <text key={`r${n}`} x={ML - 4} y={MT + (13 - i) * CELL + 12} textAnchor="end" fontSize={9} fill="#334155">{lab(n)}</text>)}
-        {[...ORDER_NAMES, ...(extra ? [extra.name] : [])].map((n, j) => (
-          <text key={`c${n}`} x={0} y={0} fontSize={9} fill="#334155" textAnchor="end" transform={`translate(${ML + j * CELL + CELL / 2 + 3},${MT + 14 * CELL + 6}) rotate(-60)`}>{lab(n)}</text>
+        {ORDER_NAMES.map((n, i) => <text key={`r${n}`} x={ML - 4} y={MT + (NV - 1 - i) * CELL + 12} textAnchor="end" fontSize={9} fill="#334155">{lab(n)}</text>)}
+        {ORDER_NAMES.map((n, j) => (
+          <text key={`c${n}`} x={0} y={0} fontSize={9} fill="#334155" textAnchor="end" transform={`translate(${ML + j * CELL + CELL / 2 + 3},${MT + NV * CELL + 6}) rotate(-60)`}>{lab(n)}</text>
         ))}
         {ORDER.map((_, i) => ORDER.map((__, j) => {
-          const c = cell(i, j), y = MT + (13 - i) * CELL, x = ML + j * CELL;
+          const c = cell(i, j), y = MT + (NV - 1 - i) * CELL, x = ML + j * CELL;
           return <rect key={`${i}-${j}`} x={x} y={y} width={CELL - 1} height={CELL - 1} fill={c ? c.fill : '#f8fafc'} opacity={c?.opacity ?? 1}><title>{tip(i, j)}</title></rect>;
         }))}
-        {extra && ORDER.map((_, i) => {
-          const c = extra.cell(i);
-          return <rect key={`x${i}`} x={ML + 14 * CELL + 2} y={MT + (13 - i) * CELL} width={CELL - 1} height={CELL - 1} fill={c ? c.fill : '#f8fafc'}><title>{extra.tip(i)}</title></rect>;
-        })}
       </svg>
       {note && <div className="dim mat-note">{note}</div>}
     </figure>
@@ -94,9 +90,9 @@ function Bars({ title, edges, a, b, aName, bName, exportName }: { title: string;
           const key = edgeKey(x, y), va = a(key), vb = b(key), x0 = ml + k * bw;
           return (
             <g key={key}>
-              {va !== undefined && <rect x={x0 + bw * 0.12} y={Y(va)} width={bw * 0.36} height={Y(0) - Y(va)} fill="#94a3b8"><title>{`${NAMES[x]}–${NAMES[y]} · ${aName}: ${va.toFixed(4)}`}</title></rect>}
-              {vb !== undefined && <rect x={x0 + bw * 0.5} y={Y(vb)} width={bw * 0.36} height={Y(0) - Y(vb)} fill="#1d4ed8"><title>{`${NAMES[x]}–${NAMES[y]} · ${bName}: ${vb.toFixed(4)}`}</title></rect>}
-              <text x={0} y={0} fontSize={9} fill="#334155" textAnchor="end" transform={`translate(${x0 + bw / 2 + 3},${H - mb + 8}) rotate(-60)`}>{`${lab(NAMES[x])}–${lab(NAMES[y])}`}</text>
+              {va !== undefined && <rect x={x0 + bw * 0.12} y={Y(va)} width={bw * 0.36} height={Y(0) - Y(va)} fill="#94a3b8"><title>{`${vertexName(x)}–${vertexName(y)} · ${aName}: ${va.toFixed(4)}`}</title></rect>}
+              {vb !== undefined && <rect x={x0 + bw * 0.5} y={Y(vb)} width={bw * 0.36} height={Y(0) - Y(vb)} fill="#1d4ed8"><title>{`${vertexName(x)}–${vertexName(y)} · ${bName}: ${vb.toFixed(4)}`}</title></rect>}
+              <text x={0} y={0} fontSize={9} fill="#334155" textAnchor="end" transform={`translate(${x0 + bw / 2 + 3},${H - mb + 8}) rotate(-60)`}>{`${vlab(x)}–${vlab(y)}`}</text>
             </g>
           );
         })}
@@ -115,9 +111,9 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
   for (const r of rows0) for (const [k, p] of r.next) avg.set(k, (avg.get(k) ?? 0) + (r.flux / F) * p);
   const ci = ORDER.indexOf(cur);
   const parry = new Map<number, number>(ORDER.map((id, j) => [id, topo.P[ci][j]] as [number, number]).filter(([, p]) => p > 0));
-  const cols = [...ORDER, OUT].filter((k) => avg.has(k) || parry.has(k) || rows0.some((r) => r.next.has(k)));
+  const cols = ORDER.filter((k) => avg.has(k) || parry.has(k) || rows0.some((r) => r.next.has(k)));
   const rows: { label: string; m: Map<number, number>; sep?: boolean }[] = [
-    ...rows0.map((r) => ({ label: `from ${r.from === OUT ? `X* (in from r = ${rOutText()})` : r.from === ID.EC ? 'E_C (Earth surface)' : r.from === ID.MC ? 'M_C (Moon surface)' : lab(NAMES[r.from])} (${(100 * r.flux / F).toFixed(0)}% of flux)`, m: r.next })),
+    ...rows0.map((r) => ({ label: `from ${r.from === OUT ? `X* (in from r = ${rOutText()})` : r.from === ID.EC ? 'E_C* (Earth surface)' : r.from === ID.MC ? 'M_C* (Moon surface)' : lab(NAMES[r.from])} (${(100 * r.flux / F).toFixed(0)}% of flux)`, m: r.next })),
     { label: 'all, flux-weighted (Fig. 11 row)', m: avg, sep: true },
     { label: 'Parry (any history)', m: parry },
   ];
@@ -126,9 +122,9 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
     <figure className="lab-chart wide">
       <figcaption>Memory · where the trajectory came from changes where it goes next
         <select className="inline-sel" value={cur} onChange={(e) => setCur(+e.target.value)}>
-          {regions.map((id) => <option key={id} value={id}>current region {NAMES[id]}</option>)}
+          {regions.map((id) => <option key={id} value={id}>current vertex {vertexName(id)}</option>)}
         </select>
-        <ExportButtons name={`memory_${NAMES[cur]}_C${fmtC(emp.C)}`} />
+        <ExportButtons name={`memory_${vertexName(cur).replace('*', 'star')}_C${fmtC(emp.C)}`} />
       </figcaption>
       <svg viewBox={`0 0 ${w} ${h}`} role="img" aria-label="memory panel" style={{ maxWidth: w * 1.25 }}>
         {cols.map((k, j) => <text key={k} x={ml + j * cw + cw / 2} y={14} textAnchor="middle" fontSize={10} fill="#334155">{lab(outcomeName(k, cur))}</text>)}
@@ -148,7 +144,7 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
           </g>
         ))}
       </svg>
-      <div className="dim mat-note">Rows that differ from each other mean the history matters; the Fig. 11 row averages them. Parry is a first-order chain, so its row is the same whatever the history.</div>
+      <div className="dim mat-note">Rows that differ from each other mean the history matters; the Fig. 11 row averages them. Parry is a first-order chain, so its row is the same whatever the history. After a terminal symbol (E_C*, M_C*, X*) a new trajectory starts, so its rows do not depend on the history either.</div>
     </figure>
   );
 }
@@ -156,24 +152,22 @@ function MemoryPanel({ emp, topo, cur, setCur }: { emp: ReturnType<typeof empiri
 export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode }) {
   const Cs = libCs(lib, mode);
   const [ci, setCi] = useState(0);
-  const [sinks, setSinks] = useState(true);
   const [show, setShow] = useState<'emp' | 'diff'>('emp');
   const [cur, setCur] = useState<number>(ID.ER);
   const [fig9, setFig9] = useState<'decomp' | 'paper'>('decomp');
   const [fade, setFade] = useState(true);
   const C = Cs[Math.min(ci, Cs.length - 1)];
   const act = useMemo(() => activationMatrix(), []);
-  const topo = useMemo(() => (C !== undefined ? topological(C, sinks) : null), [C, sinks]);
+  const topo = useMemo(() => (C !== undefined ? topological(C) : null), [C]);
   const emp = useMemo(() => (lib && C !== undefined ? empirical(lib.entries.filter((e) => e.mode === mode && e.C === C), C) : null), [lib, mode, C]);
   const allEmp = useMemo(() => (lib ? Cs.map((c) => empirical(lib.entries.filter((e) => e.mode === mode && e.C === c), c)) : []), [lib, mode, Cs.join(',')]);
-  const curve0 = useMemo(() => hTopCurve(false, Math.max(3.2, ...(Cs.length ? [Cs[0] + 0.005] : [])), Math.min(2.95, ...(Cs.length ? [Cs[Cs.length - 1] - 0.005] : []))), [Cs.join(',')]);
-  const curve = useMemo(() => hTopCurve(sinks, Math.max(3.2, ...(Cs.length ? [Cs[0] + 0.005] : [])), Math.min(2.95, ...(Cs.length ? [Cs[Cs.length - 1] - 0.005] : []))), [sinks, Cs.join(',')]);
+  const cHi = Math.max(3.2, ...(Cs.length ? [Cs[0] + 0.005] : [])), cLo = Math.min(2.95, ...(Cs.length ? [Cs[Cs.length - 1] - 0.005] : []));
+  const curve0 = useMemo(() => hTopCurve(cHi, cLo, 501, 'paper'), [cHi, cLo]);
+  const curve = useMemo(() => hTopCurve(cHi, cLo, 501), [cHi, cLo]);
   if (!Cs.length || C === undefined || !topo || !emp) return <p className="dim">No {mode === 'planar' ? 'planar' : 'out-of-plane'} results yet: compute some C values first.</p>;
   const pmax = 1;
   const xLo = Math.min(...Cs, 2.95) - 0.003, xHi = Math.max(...Cs, 3.2) + 0.003;
   const regEdges = reciprocalEdges(9);
-  const isSink = (k: number) => ORDER[k] === ID.EC || ORDER[k] === ID.MC;
-  const rowSink = (i: number) => sinks && isSink(i);
 
   return (
     <div className="lab-mats">
@@ -183,7 +177,6 @@ export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode
           <input type="range" min={0} max={Cs.length - 1} step={1} value={Math.min(ci, Cs.length - 1)} onChange={(e) => setCi(+e.target.value)} />
         </div>
         <span className="dim">{Cs.length} computed C values (slider steps through them; energy increases →)</span>
-        <label className="inline"><input type="checkbox" checked={sinks} onChange={(e) => setSinks(e.target.checked)} /> E_C, M_C as sinks</label>
         <label className="inline"><input type="checkbox" checked={fade} onChange={(e) => setFade(e.target.checked)} /> fade transitions not yet active (off: paper Fig. 7b)</label>
       </div>
 
@@ -191,16 +184,15 @@ export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode
         <Matrix title="Fig. 7b · first active regime (graph)" note={fade ? "faded: not yet active at this C" : "all regimes, as in the paper"} legend="regime" exportName={`fig7b_activation_C${fmtC(C)}`}
           cell={(i, j) => {
             const r = act[i][j];
-            if (!r || rowSink(i)) return null;
+            if (!r) return null;
             return { fill: css(REGIME_COLORS[r - 1]), opacity: !fade || r <= topo.regime ? 1 : 0.13 };
           }}
-          tip={(i, j) => `${ORDER_NAMES[i]} ${ORDER_NAMES[j]}: ${act[i][j] && !rowSink(i) ? `G(${act[i][j]})` : 'never'}`} />
-        <Matrix title={`Fig. 11 · Parry (max-entropy)${sinks ? ', sinks' : ''}`} legend="prob" exportName={`fig11_parry${sinks ? '_sinks' : ''}_C${fmtC(C)}`}
+          tip={(i, j) => `${ORDER_NAMES[i]} ${ORDER_NAMES[j]}: ${act[i][j] ? `G(${act[i][j]})` : 'never'}`} />
+        <Matrix title="Fig. 11 · Parry (max-entropy)" legend="prob" exportName={`fig11_parry_C${fmtC(C)}`}
           cell={(i, j) => (topo.P[i][j] > 0 ? { fill: turbo(topo.P[i][j] / pmax) } : null)}
           tip={(i, j) => `P(${ORDER_NAMES[j]} | ${ORDER_NAMES[i]}) = ${(100 * topo.P[i][j]).toFixed(1)}%`} />
         {show === 'emp' ? (
-          <Matrix title="Flux-weighted (CR3BP trajectories)" note={`each sample followed until it enters a new region; column X*: escape beyond r = ${rOutText()} from that exterior region (X_L*, X_T*, X_B*); E_C, M_C columns: impacts (E_C*, M_C*)${emp.unresolved > 0 ? ` · ${(100 * emp.unresolved).toFixed(3)}% left out (no new region in time)` : ''}`} legend="prob" exportName={`fig11_flux_${mode}_C${fmtC(C)}`}
-            extra={{ name: 'X*', cell: (i) => (emp.Pout[i] > 0 ? { fill: turbo(emp.Pout[i] / pmax) } : null), tip: (i) => `P(${ORDER_NAMES[i]}* | ${ORDER_NAMES[i]}) = ${(100 * emp.Pout[i]).toFixed(1)}% (escape beyond r = ${rOutText()})` }}
+          <Matrix title="Flux-weighted (CR3BP trajectories)" note={`each sample followed until it enters a new region; terminal symbols: E_C*, M_C* impacts / launches, X* leaving / entering r = ${rOutText()}; their rows are the launches and entries (a new trajectory starts)${emp.unresolved > 0 ? ` · ${(100 * emp.unresolved).toFixed(3)}% left out (no new region in time)` : ''}`} legend="prob" exportName={`fig11_flux_${mode}_C${fmtC(C)}`}
             cell={(i, j) => (emp.P[i][j] > 0 ? { fill: turbo(emp.P[i][j] / pmax) } : null)}
             tip={(i, j) => `P(${ORDER_NAMES[j]} | ${ORDER_NAMES[i]}) = ${(100 * emp.P[i][j]).toFixed(1)}%`} />
         ) : (
@@ -210,7 +202,7 @@ export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode
         )}
       </div>
       <div className="row wrap">
-        <Colorbar max={pmax} label="probability of the next distinct region (row = current region)" />
+        <Colorbar max={pmax} label="probability of the next vertex (row = current vertex)" />
         <div className="seg">
           <button className={show === 'emp' ? 'on' : ''} onClick={() => setShow('emp')}>flux-weighted</button>
           <button className={show === 'diff' ? 'on' : ''} onClick={() => setShow('diff')}>difference</button>
@@ -221,14 +213,14 @@ export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode
 
       <div className="mat-row two">
         <LineChart title="Fig. 8 · entropy per transition" exportName={`fig8_entropy_${mode}`} yLabel="bits / transition" xLo={xLo} xHi={xHi} markX={C} series={[
-          { name: 'h_top graph (paper)', color: '#94a3b8', dash: '2 3', pts: curve0.map((p) => ({ x: p.C, y: p.h })) },
-          ...(sinks ? [{ name: 'h_top graph, sinks', color: '#475569', dash: '5 4', pts: curve.map((p) => ({ x: p.C, y: p.h })) }] : []),
+          { name: 'h_top graph, AAS 27-530 (no X*)', color: '#94a3b8', dash: '2 3', pts: curve0.map((p) => ({ x: p.C, y: p.h })) },
+          { name: 'h_top graph', color: '#475569', pts: curve.map((p) => ({ x: p.C, y: p.h })) },
           { name: 'h flux-weighted', color: '#1d4ed8', pts: allEmp.map((e) => ({ x: e.C, y: e.hBits })) },
           { name: 'h flux, 1 symbol memory', color: '#60a5fa', dash: '4 3', pts: allEmp.map((e) => ({ x: e.C, y: e.hMemBits })) },
         ]} />
         <LineChart title="Fig. 8 · Perron eigenvalue λ vs effective branches 2^h" exportName={`fig8_branches_${mode}`} yLabel="branches per transition" xLo={xLo} xHi={xHi} markX={C} series={[
-          { name: 'λ graph (paper)', color: '#94a3b8', dash: '2 3', pts: curve0.map((p) => ({ x: p.C, y: p.lambda })) },
-          ...(sinks ? [{ name: 'λ graph, sinks', color: '#475569', dash: '5 4', pts: curve.map((p) => ({ x: p.C, y: p.lambda })) }] : []),
+          { name: 'λ graph, AAS 27-530 (no X*)', color: '#94a3b8', dash: '2 3', pts: curve0.map((p) => ({ x: p.C, y: p.lambda })) },
+          { name: 'λ graph', color: '#475569', pts: curve.map((p) => ({ x: p.C, y: p.lambda })) },
           { name: '2^h flux-weighted', color: '#1d4ed8', pts: allEmp.map((e) => ({ x: e.C, y: e.branches })) },
           { name: '2^h, 1 symbol memory', color: '#60a5fa', dash: '4 3', pts: allEmp.map((e) => ({ x: e.C, y: 2 ** e.hMemBits })) },
         ]} />
@@ -244,14 +236,14 @@ export function LabMatrices({ lib, mode }: { lib: ProbLibrary | null; mode: Mode
       {fig9 === 'decomp' ? (
         <>
           <Bars title={`Fig. 9 · entropy carried by each interface at C = ${fmtC(C)} (bits / transition)`} exportName={`fig9_interface_entropy_${mode}_C${fmtC(C)}`} edges={regEdges}
-            a={(k) => topo.contrib.get(k)} b={(k) => emp.contrib.get(k)} aName={`graph, Parry measure (sum ${topo.hBits.toFixed(3)} = h_top)`} bName={`trajectories, flux measure (sum ${(emp.hBits - emp.hTerminal).toFixed(3)})`} />
-          <p className="dim chart-note">{`Same formula for both bars: −q_i P_ij log2 P_ij − q_j P_ji log2 P_ji, with q = ν² and Parry P (grey) or q = flux weight and trajectory P (blue). Grey bars add up to h_top; blue bars add up to h = ${emp.hBits.toFixed(3)} bits minus the share of impacts (${emp.hTerminal.toFixed(3)} bits).`}</p>
+            a={(k) => topo.contrib.get(k)} b={(k) => emp.contrib.get(k)} aName={`graph, Parry measure (sum ${topo.hBits.toFixed(3)} = h_top)`} bName={`trajectories, flux measure (sum ${emp.hBits.toFixed(3)} = h)`} />
+          <p className="dim chart-note">{`Same formula for both bars: −q_i P_ij log2 P_ij − q_j P_ji log2 P_ji, with q = ν² and Parry P (grey) or q = flux weight and trajectory P (blue). Grey bars add up to h_top, blue bars to h = ${emp.hBits.toFixed(3)} bits; the edges of the terminal symbols (impacts and launches, leaving and entering) carry ${emp.hTerminal.toFixed(3)} bits on the way in.`}</p>
         </>
       ) : (
         <>
           <Bars title={`Fig. 9 (paper) · local entropy sensitivity d log2 λ/dε at C = ${fmtC(C)}`} exportName={`fig9_paper_sensitivity_C${fmtC(C)}`} edges={regEdges}
             a={(k) => topo.D.get(k)} b={() => undefined} aName="graph sensitivity (Eq. 37)" bName="(no trajectory counterpart)" />
-          <p className="dim chart-note">The paper's sensitivity is a derivative of the graph's growth rate; it has no direct trajectory counterpart, so it is shown alone (with sinks on, edges to E_C, M_C are 0).</p>
+          <p className="dim chart-note">The paper's sensitivity is a derivative of the graph's growth rate; it has no direct trajectory counterpart, so it is shown alone.</p>
         </>
       )}
     </div>

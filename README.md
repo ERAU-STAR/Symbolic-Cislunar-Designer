@@ -364,7 +364,15 @@ with the graph's maximum-entropy (Parry) reference of AAS 27-530.
   **flux balance** (CSV, and `flux_balance.csv` of `npm run paper:r2`) checks this for every region and outcome, and
   `npx tsx tests/flux_balance.ts <C> <samples>` prints it (all pairs within ~2–3 sigma at C = 3.2, 3.11, 3.0124, 3.0,
   2.96). Library files of earlier versions (open exterior) are refused.
-- **Results**: P(k | i . j) per edge, the one-step matrix P(next | current region), first- and second-order
+- **Terminal symbols are vertices** (since v2.4): E_C*, M_C* (impacts and launches) and X* (leaving and entering
+  r = R_OUT) are where trajectories end and where others begin, with the same flux, so each is a vertex with
+  reciprocal edges: E_C* – E_T / E_B / E_R, M_C* – M_T1 / M_T2 / M_B1 / M_B2, X* – X_L / X_T / X_B (every regime). In
+  planar motion E_C and M_C are entered only by impact, so they are E_C* and M_C*: the planar graph has 12 regions and
+  3 terminal symbols, 15 vertices, and is irreducible and mixing from G(3) on (A^n > 0 for n ≥ 7 in G(3), n ≥ 3 in
+  G(9)). There are no sinks. The Parry chain and h_top use this graph (the AAS 27-530 graph, without X*, is drawn
+  dashed for comparison); the row of a terminal symbol in the flux-weighted matrix is the share of the new
+  trajectories that start into each neighbour (input edges), whatever the previous trajectory did.
+- **Results**: P(k | i . j) per edge, the one-step matrix P(next | current vertex), first- and second-order
   entropies (memory), and the AAS figures redone with the data (Fig. 7b regimes, Fig. 11 Parry vs flux, Fig. 8
   entropy rates, Fig. 9 interface entropy), each with SVG / PNG / CSV.
 - **Data**: the app ships `public/edge_prob_all.json` (planar CR3BP, C = 3.25 … 2.95) and merges it with the runs
@@ -445,8 +453,9 @@ reads it) plus:
 ## Notation
 Symbol sequences follow symbolic dynamics: symbols are separated by spaces, without arrows, and the dot stands
 before x₀, the region entered at time zero (… x₋₂ x₋₁ . x₀ x₁ x₂ …). A section is written by its two sides,
-`E_R . M_L`; a class word of the map, `E_R . M_L M_B1 M_B2 M_R X_B`. A star marks the end of a trajectory
-(impacts E_C*, M_C*; escapes beyond R_OUT X_L*, X_T*, X_B*).
+`E_R . M_L`; a class word of the map, `E_R . M_L M_B1 M_B2 M_R X_B`. A star marks a terminal symbol, where a
+trajectory ends and another begins (impacts and launches E_C*, M_C*; leaving and entering r = R_OUT X*, written X_L*,
+X_T*, X_B* for the exterior region it leaves from).
 
 | symbol | meaning |
 |---|---|

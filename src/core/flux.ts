@@ -486,11 +486,17 @@ export const libCs = (lib: ProbLibrary | null, mode: Mode) => [...new Set((lib?.
 // ---------------------------------------------------------------- Parry measure of the graph at C
 export interface Parry { regime: number; lambda: number; entropy: number; v: Record<number, number>; P: (j: number, k: number) => number }
 
-/** maximal-entropy Markov chain on the (undirected = reciprocal) graph G(regime(C)): P(j->k) = A_jk v_k / (lambda v_j),
+/** maximal-entropy Markov chain on the (undirected = reciprocal) graph G(regime(C)) with the terminal vertex X*: P(j->k) = A_jk v_k / (lambda v_j),
  *  computed per connected component; lambda and the topological entropy log(lambda) [nats] are those of the
  *  largest-lambda component. Power iteration on A + I (aperiodic). */
 export function parryAt(C: number): Parry {
-  const g = graphAt(regimeIndex(C));
+  const g0 = graphAt(regimeIndex(C));
+  // v2.4: the terminal symbol X* (leaving / entering r = R_OUT) is a vertex with reciprocal edges to X_L, X_T, X_B
+  // (E_C, M_C are already vertices: in planar motion they are the impacts / launches E_C*, M_C*)
+  const adj = new Map<number, Set<number>>([...g0.adj].map(([k, v]) => [k, new Set(v)]));
+  adj.set(OUT, new Set([ID.XL, ID.XT, ID.XB]));
+  for (const x of [ID.XL, ID.XT, ID.XB]) adj.get(x)!.add(OUT);
+  const g = { ...g0, active: new Set([...g0.active, OUT]), adj };
   const nodes = [...g.active];
   const comp = new Map<number, number>();
   let nc = 0;
@@ -535,7 +541,7 @@ export function rowsOf(e: LibEntry, parry: Parry): EdgeRow[] {
     const terminal = kk === ID.EC || kk === ID.MC || kk === STAY || kk === OUT;
     return {
       mode: e.mode, C: e.C, src: symName(e.src), tgt: NAMES[e.tgt], flux: e.flux, n: e.n, runs: e.runs.length, next: outcomeName(kk, e.tgt), count: c, P,
-      ci95: 1.96 * Math.sqrt(P * (1 - P) / e.n), Pparry: kk === STAY || kk === OUT ? NaN : parry.P(e.tgt, kk),
+      ci95: 1.96 * Math.sqrt(P * (1 - P) / e.n), Pparry: kk === STAY ? NaN : parry.P(e.tgt, kk),
       inGraph: terminal || !!g.adj.get(e.tgt)?.has(kk), tNextDays: e.tCnt ? (e.tSum / e.tCnt) * TU_DAYS : NaN,
     };
   });
